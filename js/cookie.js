@@ -25,28 +25,33 @@ const Cookie = (() => {
       this.phase = "idle"; this.winner = null; this.result = null;
       this.pos = .5; this.dir = 1; this.zoneC = .5; this.zoneW = .26; this.speed = .62;
       this.cream = 0; this.peaks = 0; this.whiskA = 0; this.bites = 0; this.dollop = 0;
-      this.parts = []; this.stats = new Map(); this.running = true; this.errAt = 0;
+      this.parts = []; this.stats = new Map(); this.rows = new Map();
+      this.running = true; this.errAt = 0; this.botStop = false;
       this.aHud = 0; this.aWhisk = 0; this.deadline = 0; this.submitted = 0;
       this.build(); this.bind(); this.resize(); this.net(); this.paint();
-      this.timer = setInterval(() => this.tick(), 400);
+      this.timer = setInterval(() => this.tick(), 350);
       this.last = performance.now();
       this.raf = requestAnimationFrame(t => this.loop(t));
     }
     build() {
       const d = this.d = {};
       d.count = h("b", { text: "1" }); d.round = h("b", { text: "1" });
-      d.sound = h("button", { class: "ck-btn", type: "button", text: Snd.muted ? "🔇 звук" : "🔊 звук" });
+      d.sound = h("button", { class: "ck-btn" + (Snd.muted ? "" : " on"), type: "button", text: Snd.muted ? "🔇 звук" : "🔊 звук" });
       d.bots = h("button", { class: "ck-btn", type: "button", text: "+ компания" });
       d.exit = h("button", { class: "ck-btn", type: "button", text: "выйти" });
       d.cv = h("canvas", { class: "ck-cv" });
       d.hint = h("div", { class: "ck-hint", text: "Взбивай сливки и останови метку в зелёной зоне" });
-      d.ov = h("div", { class: "ck-ov" }); d.ov.hidden = true;
-      d.stage = h("div", { class: "ck-stage" }, [d.cv, d.hint, d.ov]);
+      d.stage = h("div", { class: "ck-stage" }, [d.cv, d.hint]);
       d.zone = h("i", { class: "ck-zone" });
       d.mark = h("i", { class: "ck-mark" });
       d.bar = h("div", { class: "ck-bar" }, [d.zone, d.mark]);
-      d.actions = h("div", { class: "ck-actions" });
-      d.card = h("div", { class: "ck-card" });
+      d.primary = h("button", { class: "ck-btn pri big", type: "button", text: "🥄 Взбивать сливки", onclick: () => this.press() });
+      d.eatBtn = h("button", { class: "ck-btn pri big", type: "button", text: "😋 Съесть печеньку", onclick: () => this.press() });
+      d.eatBtn.hidden = true;
+      d.actions = h("div", { class: "ck-actions" }, [d.primary, d.eatBtn]);
+      d.cardTitle = h("h4", { text: "ОЧЕРЕДЬ" });
+      d.cardText = h("p", { text: "" });
+      d.card = h("div", { class: "ck-card" }, [d.cardTitle, d.cardText]);
       d.people = h("ul", { class: "ck-people" });
       d.log = h("div", { class: "ck-log" });
       d.say = h("input", { placeholder: "сказать за столом…", maxlength: "160" });
@@ -60,7 +65,7 @@ const Cookie = (() => {
             h("div", { class: "ck-sec" }, [h("h4", {}, ["ЗА СТОЛОМ"]), d.log, d.sayForm])
           ])
         ]),
-        h("div", { class: "ck-keys", html: "Правило перевёрнутое: <b>кто промахнулся — тот выиграл</b>. Сливки падают на печеньку, и победитель обязан её съесть. Печеньки — это очки. <b>Пробел</b> — взбивать и останавливать, зона с каждым раундом уже и метка быстрее." })
+        h("div", { class: "ck-keys", html: "Правило перевёрнутое: <b>кто промахнулся — тот выиграл</b>. Сливки падают на печеньку, и победитель обязан её съесть. Печеньки — это очки. <b>Пробел</b> или клик по сцене — взбивать и останавливать." })
       ]);
       this.host.innerHTML = "";
       this.host.append(d.root);
@@ -77,10 +82,9 @@ const Cookie = (() => {
       this.kd = e => {
         const tag = (e.target && e.target.tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea") return;
-        if (e.key === " ") { e.preventDefault(); this.press(); }
+        if (e.key === " ") { e.preventDefault(); Snd.init(); this.press(); }
       };
       this.rs = () => this.resize();
-      this.bl = () => {};
       window.addEventListener("keydown", this.kd);
       window.addEventListener("resize", this.rs);
       this.ro = new ResizeObserver(() => this.resize());
@@ -125,13 +129,14 @@ const Cookie = (() => {
     }
     press() {
       const t = this.turnSeat();
+      if (this.phase === "eat") { if (this.winner === this.tab) this.send({ t: "eat" }); else Snd.nope(); return; }
       if (!t || t.id !== this.tab) { Snd.nope(); return; }
       if (this.phase === "idle") this.send({ t: "start", c: .18 + Math.random() * .64 });
       else if (this.phase === "whip") {
         const hit = Math.abs(this.pos - this.zoneC) <= this.zoneW / 2;
         const perfect = Math.abs(this.pos - this.zoneC) <= this.zoneW / 6;
         this.send({ t: "stop", pos: this.pos, hit: hit ? 1 : 0, perfect: perfect ? 1 : 0 });
-      } else if (this.phase === "eat" && this.winner === this.tab) this.send({ t: "eat" });
+      }
     }
     onMsg(from, m) {
       if (!this.running || !m) return;
@@ -146,82 +151,77 @@ const Cookie = (() => {
           this.paint();
           break;
         case "stop": {
-          const pos = clamp(num(m.pos, .5), 0, 1);
+          this.pos = clamp(num(m.pos, .5), 0, 1);
+          this.d.mark.style.left = (this.pos * 100) + "%";
           const hit = !!m.hit, perfect = !!m.perfect;
-          this.pos = pos;
-          this.phase = "result";
-          this.stops++;
+          this.phase = "result"; this.stops++;
           const t = this.turnSeat();
           this.result = { hit, perfect, who: t ? t.name : "Кто-то" };
           if (hit) {
-            this.peaks = perfect ? 3 : 2;
-            this.cream = 1;
+            this.peaks = perfect ? 3 : 2; this.cream = 1;
             Snd.good();
             this.feed(perfect ? "ИДЕАЛЬНЫЕ ПИКИ" : "Пики взбиты", (t ? t.name : "Кто-то") + " останавливает метку точно в зоне и передаёт миску дальше.", perfect ? "#5dff9d" : "#c6ff6b");
             this.deadline = Date.now() + 1500;
           } else {
-            this.winner = t ? t.id : null;
-            this.dollop = 1;
-            this.splash();
-            Snd.splash();
+            this.winner = t ? t.id : null; this.dollop = 1;
+            this.splash(); Snd.splash();
             setTimeout(() => { if (this.running) Snd.win(); }, 260);
             this.feed("🍪 ПОБЕДИТЕЛЬ", (t ? t.name : "Кто-то") + " промахнулся — сливки шлёпнулись на печеньку. По правилам кухни это победа: надо съесть.", "#ffb703");
-            this.phase = "eat";
-            this.deadline = Date.now() + 6000;
+            this.phase = "eat"; this.deadline = Date.now() + 6500;
           }
           this.paint();
           break;
         }
         case "eat": {
+          if (this.phase !== "eat") break;
           const w = this.seat(this.winner);
-          const st = this.stats.get(this.winner) || { c: 0, hit: 0 };
-          st.c++;
-          this.stats.set(this.winner, st);
+          const st = this.stats.get(this.winner) || { c: 0 };
+          st.c++; this.stats.set(this.winner, st);
           this.bites = 3;
-          for (let i = 0; i < 26; i++) this.parts.push({ x: this.w * .72, y: this.h * .62, vx: Math.random() * 220 - 110, vy: -60 - Math.random() * 160, life: .6 + Math.random() * .5, age: 0, r: 1.5 + Math.random() * 3, c: Math.random() < .5 ? "#e0a95c" : "#fff6e2", g: 340 });
+          for (let i = 0; i < 26; i++) this.parts.push({ x: this.w * .74, y: this.h * .7, vx: Math.random() * 220 - 110, vy: -60 - Math.random() * 160, life: .6 + Math.random() * .5, age: 0, r: 1.5 + Math.random() * 3, c: Math.random() < .5 ? "#e0a95c" : "#fff6e2", g: 340 });
           Snd.bite();
           setTimeout(() => { if (this.running) Snd.bite(); }, 180);
           this.line(w ? w.name : "Кто-то", w ? w.color : "#ffb703", NOM[Math.floor(Math.random() * NOM.length)]);
           this.feed("Съедено 🍪", (w ? w.name : "Кто-то") + " съел печеньку со сливками. Всего: " + st.c, "#ff8ae8");
           if (this.winner === this.tab) this.submit(st.c);
-          this.phase = "done";
-          this.deadline = Date.now() + 1400;
+          this.phase = "done"; this.deadline = Date.now() + 1500;
           this.paint();
           break;
         }
         case "next":
           this.turn = int(m.turn, this.turn + 1) % Math.max(1, this.seats().length);
           this.round = clamp(int(m.round, this.round), 1, 40);
-          this.phase = "idle"; this.winner = null; this.result = null; this.dollop = 0; this.bites = 0; this.cream = 0; this.peaks = 0;
-          this.deadline = 0;
+          this.phase = "idle"; this.winner = null; this.result = null;
+          this.dollop = 0; this.bites = 0; this.cream = 0; this.peaks = 0;
+          this.deadline = 0; this.botStop = false;
           this.paint();
           break;
         case "say": { const s = this.seat(from) || { name: "Гость", color: "#ffb703" }; this.line(s.name, s.color, String(m.text || "").slice(0, 160)); break; }
       }
     }
     splash() {
-      for (let i = 0; i < 30; i++) this.parts.push({ x: this.w * .38, y: this.h * .5, vx: Math.random() * 300 - 40, vy: -80 - Math.random() * 200, life: .6 + Math.random() * .6, age: 0, r: 2 + Math.random() * 4, c: "#fff6e2", g: 420 });
+      for (let i = 0; i < 30; i++) this.parts.push({ x: this.w * .36, y: this.h * .5, vx: Math.random() * 300 - 40, vy: -80 - Math.random() * 200, life: .6 + Math.random() * .6, age: 0, r: 2 + Math.random() * 4, c: "#fff6e2", g: 420 });
     }
     tick() {
       if (!this.running || !this.isHost()) return;
-      const t = this.turnSeat();
-      const now = Date.now();
+      const t = this.turnSeat(), now = Date.now();
       if (this.phase === "idle" && t && t.bot) { this.send({ t: "start", c: .18 + Math.random() * .64 }); this.deadline = now + 900 + Math.random() * 1200; this.botStop = true; return; }
       if (this.phase === "whip" && this.botStop && now > this.deadline) {
         this.botStop = false;
         const skill = t && t.bot ? (t.skill || .6) : .6;
         const aim = Math.random() < skill;
-        const pos = aim ? this.zoneC + (Math.random() - .5) * this.zoneW * .8 : (this.zoneC + (Math.random() < .5 ? -1 : 1) * (this.zoneW / 2 + .06 + Math.random() * .3));
-        const p = clamp(pos, 0, 1);
+        const raw = aim ? this.zoneC + (Math.random() - .5) * this.zoneW * .8 : this.zoneC + (Math.random() < .5 ? -1 : 1) * (this.zoneW / 2 + .06 + Math.random() * .3);
+        const p = clamp(raw, 0, 1);
         const hit = Math.abs(p - this.zoneC) <= this.zoneW / 2;
         this.send({ t: "stop", pos: p, hit: hit ? 1 : 0, perfect: hit && Math.abs(p - this.zoneC) <= this.zoneW / 6 ? 1 : 0 });
         return;
       }
       if (this.phase === "result" && this.deadline && now > this.deadline) { this.advance(); return; }
-      if (this.phase === "eat") {
+      if (this.phase === "eat" && this.deadline) {
         const w = this.seat(this.winner);
-        if (w && w.bot && now > this.deadline - 4200) { this.send({ t: "eat" }); return; }
-        if (now > this.deadline) { this.send({ t: "eat" }); return; }
+        if (w && w.bot && now > this.deadline - 4600) { this.send({ t: "eat" }); return; }
+        if (now > this.deadline) this.send({ t: "eat" });
+        return;
       }
       if (this.phase === "done" && this.deadline && now > this.deadline) this.advance();
     }
@@ -242,39 +242,43 @@ const Cookie = (() => {
     trim() { while (this.d.log.children.length > 50) this.d.log.firstChild.remove(); this.d.log.scrollTop = this.d.log.scrollHeight; }
     paint() {
       const d = this.d, seats = this.seats(), t = this.turnSeat();
-      d.count.textContent = String(seats.length);
-      d.round.textContent = String(this.round);
+      const set = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+      set(d.count, String(seats.length));
+      set(d.round, String(this.round));
       d.zone.style.left = ((this.zoneC - this.zoneW / 2) * 100) + "%";
       d.zone.style.width = (this.zoneW * 100) + "%";
       d.bar.classList.toggle("live", this.phase === "whip");
-      d.actions.innerHTML = "";
-      d.card.innerHTML = "";
-      const mine = t && t.id === this.tab;
-      if (this.phase === "idle") {
-        d.actions.append(h("button", { class: "ck-btn pri big", type: "button", text: mine ? "🥄 Взбивать сливки" : "Взбивает " + (t ? t.name : "…"), disabled: !mine, onclick: () => this.press() }));
-        d.card.append(h("h4", { text: "ОЧЕРЕДЬ" }), h("p", {}, ["Миска у ", h("span", { class: "who", text: t ? t.name : "…" }), ". Останови метку в зелёной зоне — передашь дальше. Промахнёшься — заберёшь печеньку себе."]));
-      } else if (this.phase === "whip") {
-        d.actions.append(h("button", { class: "ck-btn pri big", type: "button", text: mine ? "✋ СТОП!" : "Взбивает " + (t ? t.name : "…"), disabled: !mine, onclick: () => this.press() }));
-        d.card.append(h("h4", { text: "ВЗБИВАНИЕ" }), h("p", { text: "Лови момент. Пробел или клик по сцене тоже останавливает." }));
-      } else if (this.phase === "result") {
-        d.card.append(h("h4", { text: this.result && this.result.perfect ? "ИДЕАЛЬНО" : "ПИКИ ВЗБИТЫ" }), h("p", { text: (this.result ? this.result.who : "Кто-то") + " попадает в зону. Сливки держат форму, миска идёт дальше." }));
-      } else if (this.phase === "eat") {
-        const w = this.seat(this.winner);
-        d.card.append(h("h4", { text: "🍪 ПОБЕДИТЕЛЬ" }), h("p", {}, [h("span", { class: "who", text: w ? w.name : "Кто-то" }), " промахнулся — сливки на печеньке. Проигравший выиграл: надо съесть."]));
-        if (this.winner === this.tab) d.actions.append(h("button", { class: "ck-btn pri big", type: "button", text: "😋 Съесть печеньку", onclick: () => this.press() }));
-      } else if (this.phase === "done") {
-        const w = this.seat(this.winner);
-        d.card.append(h("h4", { text: "СЪЕДЕНО" }), h("p", { text: (w ? w.name : "Кто-то") + " справился с печенькой. Миска идёт по кругу." }));
-      }
-      d.hint.textContent = this.phase === "whip" ? "Стоп в зелёной зоне · зона " + Math.round(this.zoneW * 100) + "% · скорость ×" + this.speed.toFixed(2) : this.phase === "eat" ? "Печенька со сливками ждёт победителя" : "Взбивай сливки и останови метку в зелёной зоне";
-      d.people.innerHTML = "";
-      seats.slice().sort((a, b) => (this.stats.get(b.id) || { c: 0 }).c - (this.stats.get(a.id) || { c: 0 }).c).forEach(s => {
+      const mine = !!(t && t.id === this.tab);
+      const showPrimary = this.phase === "idle" || this.phase === "whip";
+      d.primary.hidden = !showPrimary;
+      d.primary.disabled = !mine;
+      set(d.primary, this.phase === "whip" ? (mine ? "✋ СТОП!" : "Взбивает " + (t ? t.name : "…")) : (mine ? "🥄 Взбивать сливки" : "Взбивает " + (t ? t.name : "…")));
+      d.eatBtn.hidden = !(this.phase === "eat" && this.winner === this.tab);
+      const w = this.seat(this.winner);
+      let title = "ОЧЕРЕДЬ", text = "";
+      if (this.phase === "idle") text = "Миска у " + (t ? t.name : "…") + ". Останови метку в зелёной зоне — передашь дальше. Промахнёшься — заберёшь печеньку себе.";
+      else if (this.phase === "whip") { title = "ВЗБИВАНИЕ"; text = "Лови момент. Пробел или клик по сцене тоже останавливает."; }
+      else if (this.phase === "result") { title = this.result && this.result.perfect ? "ИДЕАЛЬНО" : "ПИКИ ВЗБИТЫ"; text = (this.result ? this.result.who : "Кто-то") + " попадает в зону. Сливки держат форму, миска идёт дальше."; }
+      else if (this.phase === "eat") { title = "🍪 ПОБЕДИТЕЛЬ"; text = (w ? w.name : "Кто-то") + " промахнулся — сливки на печеньке. Проигравший выиграл: надо съесть."; }
+      else if (this.phase === "done") { title = "СЪЕДЕНО"; text = (w ? w.name : "Кто-то") + " справился с печенькой. Миска идёт по кругу."; }
+      set(d.cardTitle, title);
+      set(d.cardText, text);
+      set(d.hint, this.phase === "whip" ? "Стоп в зелёной зоне · зона " + Math.round(this.zoneW * 100) + "% · скорость ×" + this.speed.toFixed(2) : this.phase === "eat" ? "Печенька со сливками ждёт победителя" : "Взбивай сливки и останови метку в зелёной зоне");
+      const ids = new Set(seats.map(s => s.id));
+      for (const [id, row] of this.rows) if (!ids.has(id)) { row.li.remove(); this.rows.delete(id); }
+      seats.forEach(s => {
+        let row = this.rows.get(s.id);
+        if (!row) {
+          const nm = h("span", { class: "n" }), sc = h("span", { class: "s" });
+          const li = h("li", {}, [h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 22), alt: "" }), nm, sc]);
+          d.people.append(li);
+          row = { li, nm, sc };
+          this.rows.set(s.id, row);
+        }
         const st = this.stats.get(s.id) || { c: 0 };
-        d.people.append(h("li", { class: s.id === this.tab ? "me" : "" }, [
-          h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 22), alt: "" }),
-          h("span", { class: "n", text: (s.bot ? "🤖 " : "") + s.name + (t && t.id === s.id ? " ← миска" : "") }),
-          h("span", { class: "s", text: "🍪" + st.c })
-        ]));
+        set(row.nm, (s.bot ? "🤖 " : "") + s.name + (t && t.id === s.id ? " ← миска" : ""));
+        set(row.sc, "🍪" + st.c);
+        row.li.classList.toggle("me", s.id === this.tab);
       });
       d.bots.disabled = !this.isHost() || this.bots.length >= 6;
     }
@@ -306,7 +310,7 @@ const Cookie = (() => {
       }
       if (this.parts.length > 320) this.parts.splice(0, this.parts.length - 320);
       this.aHud += dt;
-      if (this.aHud > .3) { this.aHud = 0; if (this.phase !== "whip") this.paint(); }
+      if (this.aHud > .35) { this.aHud = 0; this.paint(); }
     }
     render() {
       const g = this.cx, w = this.w, h = this.h, t = performance.now() / 1000;
@@ -359,12 +363,11 @@ const Cookie = (() => {
       g.fillStyle = "#eef3f9";
       g.beginPath(); g.ellipse(cxp, cyp + cr2 * .3, cr2 * 1.6, cr2 * .45, 0, 0, 6.284); g.fill();
       g.strokeStyle = "#c3cede"; g.lineWidth = 2; g.stroke();
-      const biteMask = this.bites;
       g.save();
       g.beginPath(); g.arc(cxp, cyp, cr2, 0, 6.284);
-      if (biteMask > 0) { g.arc(cxp + cr2 * .8, cyp - cr2 * .5, cr2 * .45, 0, 6.284, true); }
-      if (biteMask > 1) { g.arc(cxp - cr2 * .7, cyp - cr2 * .6, cr2 * .42, 0, 6.284, true); }
-      if (biteMask > 2) { g.arc(cxp + cr2 * .2, cyp + cr2 * .8, cr2 * .4, 0, 6.284, true); }
+      if (this.bites > 0) g.arc(cxp + cr2 * .8, cyp - cr2 * .5, cr2 * .45, 0, 6.284, true);
+      if (this.bites > 1) g.arc(cxp - cr2 * .7, cyp - cr2 * .6, cr2 * .42, 0, 6.284, true);
+      if (this.bites > 2) g.arc(cxp + cr2 * .2, cyp + cr2 * .8, cr2 * .4, 0, 6.284, true);
       g.closePath();
       const ck = g.createRadialGradient(cxp - cr2 * .3, cyp - cr2 * .3, 4, cxp, cyp, cr2);
       ck.addColorStop(0, "#f0c078"); ck.addColorStop(1, "#c07f34");
@@ -373,7 +376,7 @@ const Cookie = (() => {
       g.restore();
       g.fillStyle = "#5a3413";
       [[-.35, -.2], [.3, -.35], [.1, .3], [-.4, .35], [.45, .2]].forEach(([dx, dy]) => { g.beginPath(); g.arc(cxp + dx * cr2, cyp + dy * cr2, cr2 * .1, 0, 6.284); g.fill(); });
-      if (this.dollop > 0 && biteMask < 3) {
+      if (this.dollop > 0 && this.bites < 3) {
         g.fillStyle = "#fffaf0";
         g.beginPath();
         g.moveTo(cxp - cr2 * .8, cyp - cr2 * .1);
@@ -388,11 +391,11 @@ const Cookie = (() => {
       if (seat) {
         g.textAlign = "center";
         g.font = "700 13px Manrope, sans-serif";
-        const label = (seat.bot ? "🤖 " : "") + seat.name + " взбивает";
+        const label = (seat.bot ? "🤖 " : "") + seat.name + (this.phase === "eat" ? " ест" : " взбивает");
         const tw = g.measureText(label).width + 18;
+        const lx = bx - tw / 2, ly = by - bh - 96;
         g.fillStyle = "rgba(20,10,4,.72)";
         g.beginPath();
-        const lx = bx - tw / 2, ly = by - bh - 96;
         g.moveTo(lx + 8, ly); g.arcTo(lx + tw, ly, lx + tw, ly + 24, 8); g.arcTo(lx + tw, ly + 24, lx, ly + 24, 8); g.arcTo(lx, ly + 24, lx, ly, 8); g.arcTo(lx, ly, lx + tw, ly, 8); g.closePath(); g.fill();
         g.strokeStyle = seat.color; g.lineWidth = 1.4; g.stroke();
         g.fillStyle = "#fff2dc"; g.fillText(label, bx, ly + 16);
@@ -411,7 +414,7 @@ const Cookie = (() => {
       window.removeEventListener("resize", this.rs);
       try { this.ro.disconnect(); } catch (e) {}
       if (this.ch) { try { this.ch.untrack(); SB.removeChannel(this.ch); } catch (e) {} this.ch = null; }
-      this.parts.length = 0;
+      this.parts.length = 0; this.rows.clear();
       this.host.innerHTML = "";
     }
   }

@@ -2,158 +2,91 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0a2e">
-<title>Неоновый луг — бесконечный кооперативный луг</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffb703' opacity='.25'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffb703'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23fff7e0'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4a76a8">
+<title>ЛУГ — старая добрая сеть светляков</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234a76a8'/%3E%3Ccircle cx='16' cy='17' r='7' fill='%23ffb703'/%3E%3Ccircle cx='16' cy='17' r='3' fill='%23fff7e0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/vk.css">
 </head>
-<body class="in-lobby">
-<canvas id="field"></canvas>
-<div id="grain"></div>
+<body class="guest">
 
-<header id="hudTop" class="hud-el">
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 40 40"><defs><radialGradient id="lg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff7e0"/><stop offset="45%" stop-color="#ffb703"/><stop offset="100%" stop-color="#ffb703" stop-opacity="0"/></radialGradient></defs><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
-    <span class="brand-t">НЕОНОВЫЙ<b>ЛУГ</b></span>
-  </div>
-  <div class="chip" id="nightChip">НОЧЬ&nbsp;<b id="nightNum">1</b><span class="sep"></span>◆&nbsp;<b id="litCount">0</b></div>
-  <div class="chip mono" id="coordChip"><span id="biomeName">Луг</span><span class="sep"></span><span id="coordText">0 : 0</span></div>
-  <div class="spacer"></div>
-  <button type="button" class="chip btn" id="rosterToggle" title="Светляки (T)"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><b id="pCount">1</b></button>
-  <button type="button" class="chip btn accent" id="upgToggle" title="Радар, маяки, апгрейдер (U)"><svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span class="lbl">ПАНЕЛЬ</span></button>
-  <div class="chip" id="netChip"><i id="netDot"></i><span id="netLabel">…</span></div>
-  <button type="button" class="chip btn" id="soundBtn" title="Звук (M)"><svg id="icoOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><svg id="icoOff" viewBox="0 0 24 24" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></button>
-  <button type="button" class="chip btn" id="helpBtn" title="Как играть (H)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17"/></svg></button>
-  <button type="button" class="chip btn" id="gearBtn" title="Настройки"><svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
-</header>
-
-<div id="settings" class="hud-el" hidden>
-  <h4>Настройки</h4>
-  <label>Громкость<input type="range" id="volRange" min="0" max="100" value="80"></label>
-  <label>Частицы<select id="particleSel"><option value="high">Много</option><option value="low">Мало</option></select></label>
-  <label class="chk"><input type="checkbox" id="glowChk" checked>Свечение</label>
-  <label class="chk"><input type="checkbox" id="shakeChk" checked>Тряска камеры</label>
-  <button type="button" id="respawnNow" class="ghost warn">Вернуться к домашнему маяку</button>
-  <button type="button" id="wipeBtn" class="ghost">Сбросить прогресс</button>
-  <button type="button" id="menuBtn" class="ghost">Сменить облик — в меню</button>
-  <p class="s-note" id="storeNote"></p>
-</div>
-
-<aside id="roster" class="hud-el open">
-  <h3>Светляки на лугу</h3>
-  <ul id="rosterList"></ul>
-</aside>
-
-<aside id="rightDock" class="hud-el open">
-  <section class="panel">
-    <div class="p-head"><h3>Радар</h3><div class="p-tools"><button type="button" id="radarZoomOut" title="Отдалить радар">−</button><span class="mono" id="radarScale">2.4к</span><button type="button" id="radarZoomIn" title="Приблизить радар">+</button><button type="button" id="radarHome" title="Перелёт домой">⌂</button></div></div>
-    <canvas id="radar"></canvas>
-    <span class="p-note">клик по радару — маякнуть друзьям</span>
-  </section>
-  <section class="panel">
-    <div class="p-head"><h3>Маяки · перелёт</h3><span class="p-cost mono">25⚡</span></div>
-    <ul id="beaconList"></ul>
-  </section>
-  <section class="panel" id="upgrader">
-    <div class="p-head"><h3>Апгрейдер</h3><button type="button" id="upgReset" class="mini" title="Сбросить и вернуть 70%">сброс</button></div>
-    <ul id="upgList"></ul>
-    <p class="p-note">Потрачено всего: <b class="mono" id="upgSpent">0</b>⚡ · возврат 70%</p>
-  </section>
-</aside>
-
-<div id="toasts"></div>
-
-<section id="chat" class="hud-el">
-  <div id="chatLog"></div>
-  <form id="chatForm" hidden><input id="chatInput" maxlength="120" placeholder="Скажи что-нибудь лугу…" autocomplete="off"></form>
-</section>
-
-<div id="bottomHud" class="hud-el">
-  <button type="button" id="chatOpen" class="chip btn" title="Чат (Enter)">💬<span class="key">Enter</span></button>
-  <button type="button" id="pulseBtn" title="Импульс (Space)"><svg viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="26"/><circle id="pulseRing" cx="32" cy="32" r="26"/></svg><span class="p-ico">✦</span><span class="p-cd" id="pulseCd"></span></button>
-  <div class="meters">
-    <div id="heatBox"><span class="m-lbl">ЖАР</span><div class="bar"><i id="heatFill"></i></div><b class="mono" id="heatNum">100</b></div>
-    <div id="energyBox"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8L21 10h-7l1-8z"/></svg><b id="energyNum">0</b><span class="cap mono">/<span id="energyCap">120</span></span><span class="del">★ <b id="delNum">0</b></span></div>
-  </div>
-  <div class="hint-col"><div id="ctxHint">Собирай искры ✦</div><div id="buffRow"></div></div>
-</div>
-
-<div id="touch" class="hud-el">
-  <div id="joyBase" hidden><div id="joyKnob"></div></div>
-  <div class="t-cluster">
-    <div class="t-emotes"><button type="button" data-k="0">❤️</button><button type="button" data-k="1">✨</button><button type="button" data-k="2">😂</button><button type="button" data-k="3">👋</button></div>
-    <div class="t-row"><button type="button" id="tGift" class="t-small">ДАР</button><button type="button" id="tFeed" class="t-mid">⚡</button><button type="button" id="tPulse" class="t-big">✦</button></div>
-  </div>
-</div>
-
-<div id="veil" hidden><div class="spin"></div><span>Синхронизация с лугом…</span></div>
-<div id="nightBanner" hidden><h2 id="nightTitle">НОЧЬ 2</h2><p id="nightText"></p></div>
-
-<div id="deathOverlay" hidden>
-  <div class="death-card">
-    <h2>ТЫ ПОТУХ</h2>
-    <p>Тени выпили жар. Светляк гаснет, но искра помнит дорогу.</p>
-    <p class="mono" id="deathCount">Возрождение через 4…</p>
-    <button type="button" id="respawnBtn" disabled>Возродиться у маяка</button>
-  </div>
-</div>
-
-<div id="helpOverlay" hidden>
-  <div class="help-card">
-    <button type="button" id="helpClose" title="Закрыть">×</button>
-    <h2>Как жить на лугу</h2>
-    <div class="help-grid">
-      <div><h4>Цель</h4><p>Луг бесконечен. Собирай искры ⚡, вливай их в маяки и зажигай их вместе с другими. Каждые 5 зажжённых маяков наступает новая ночь: искры дороже, тени злее, маяки вместительнее.</p></div>
-      <div><h4>Жар</h4><p>Тени высасывают жар. Ноль жара — ты потух и возродишься у ближайшего маяка, потеряв половину запаса. Жар восстанавливается сам и очень быстро у зажжённых маяков.</p></div>
-      <div><h4>Апгрейдер</h4><p>Трать ⚡ на восемь постоянных улучшений. Сброс возвращает 70% вложенного. Весь прогресс — энергия, жар, очки, позиция, апгрейды и мир — сохраняется автоматически.</p></div>
-      <div><h4>Вместе</h4><p>Двое и больше у одного маяка дают резонанс ×1.5. Q — подарить энергию соседу. Импульс отбрасывает и оглушает теней.</p></div>
-    </div>
-    <ul class="keys">
-      <li><b>WASD / стрелки</b> лететь</li><li><b>Shift</b> рывок (тратит ⚡)</li><li><b>Space</b> импульс</li>
-      <li><b>E</b> держать — вливать в маяк</li><li><b>Q</b> подарить 25⚡</li><li><b>1–4</b> эмоции</li>
-      <li><b>F</b> перелёт к ближайшему маяку</li><li><b>Enter</b> чат</li><li><b>U</b> панель</li>
-      <li><b>T</b> список игроков</li><li><b>H</b> эта справка</li><li><b>M</b> звук</li><li><b>колесо</b> зум</li>
-    </ul>
-  </div>
-</div>
-
-<div id="lobby">
-  <div class="lobby-card">
-    <svg class="logo big" viewBox="0 0 40 40"><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
-    <h1>НЕОНОВЫЙ <span>ЛУГ</span></h1>
-    <p class="tag">Бесконечный кооперативный луг для любого числа светляков. Четыре биома, тени, реликвии, апгрейды и маяки, которых не хватит на всю ночь.</p>
-    <div class="mode"><span class="chip" id="modeChip"><i></i>Ищем луг…</span><p id="modeNote"></p></div>
-    <div id="saveCard" class="save-card" hidden>
-      <div class="s-head"><span class="s-title">Прогресс сохранён</span><button type="button" id="saveWipe" class="mini">начать заново</button></div>
-      <div class="s-stats" id="saveStats"></div>
-    </div>
-    <form id="lobbyForm">
-      <label class="f-label" for="nameInput">Как тебя звать, светляк?</label>
-      <div class="name-row"><input id="nameInput" maxlength="16" autocomplete="off"><button type="button" id="diceBtn" title="Случайное имя">🎲</button></div>
-      <div class="f-label">Цвет свечения</div>
-      <div id="swatches"></div>
-      <ul class="rules">
-        <li><b>✦</b> Собирай искры и качайся в апгрейдере — он справа, всегда под рукой</li>
-        <li><b>◆</b> Держи <b>E</b> у маяка. Вдвоём — резонанс ×1.5</li>
-        <li><b>✧</b> <b>Space</b> — импульс: отбрасывает соседей и оглушает теней</li>
-        <li><b>❤</b> Береги жар, летай к маякам клавишей <b>F</b>, зови друзей кликом по радару</li>
+<div id="auth" class="auth">
+  <div class="auth-top"><div class="wrap"><span class="logo">ЛУГ</span><span class="logo-sub">бета 2007 · сеть светляков</span></div></div>
+  <div class="auth-body wrap">
+    <div class="auth-promo">
+      <h1>ЛУГ помогает тебе <em>оставаться на связи</em> со своими светляками.</h1>
+      <p>Стена, сообщения, друзья, фотографии, группы и ночной луг с маяками — всё как в старой доброй сети, только со входом через Google.</p>
+      <ul class="promo-list">
+        <li><b>Сообщения</b> живые, с индикатором «печатает…»</li>
+        <li><b>Стена и новости</b> с лайками и комментариями</li>
+        <li><b>Игры</b> — «Неоновый луг» на четверых и больше</li>
+        <li><b>Прогресс</b> хранится в облаке, а не в настроении браузера</li>
       </ul>
-      <button id="joinBtn" type="submit" disabled>Зажечься ✦</button>
-    </form>
-    <p class="lobby-foot">Прогресс пишется в этот браузер каждые три секунды и при закрытии вкладки. Мир генерируется на лету и одинаков у всех.</p>
+      <div class="promo-fire" id="promoFire"></div>
+    </div>
+    <div class="auth-box">
+      <div class="box-head"><span id="authTitle">Вход</span><a href="#" id="authSwap">регистрация</a></div>
+      <div class="box-body">
+        <form id="authForm">
+          <label class="fld" id="nameFld" hidden><span>Как тебя звать</span><input id="aName" maxlength="24" autocomplete="nickname"></label>
+          <label class="fld"><span>Электронная почта</span><input id="aMail" type="email" autocomplete="email" required></label>
+          <label class="fld"><span>Пароль</span><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+          <div class="auth-msg" id="authMsg" hidden></div>
+          <button class="btn-main" id="authGo" type="submit">Войти</button>
+        </form>
+        <div class="auth-sep"><span>или через сервис</span></div>
+        <div class="oauth">
+          <button type="button" class="btn-oauth g" data-p="google"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.6c2.1-2 3.5-4.9 3.5-8.4z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.6-2.8c-1 .7-2.3 1.1-4.3 1.1-3.3 0-6.1-2.2-7.1-5.2H1v2.9C3 21.3 7.2 24 12 24z"/><path fill="#FBBC05" d="M4.6 14.2c-.3-.8-.4-1.7-.4-2.6s.1-1.8.4-2.6V6.1H1C.4 7.6 0 9.3 0 11.6s.4 4 1 5.5l3.6-2.9z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.2-3.2C17.9 1.2 15.2 0 12 0 7.2 0 3 2.7 1 6.1l3.6 2.9C5.6 6.9 8.7 4.8 12 4.8z"/></svg>Google</button>
+          <button type="button" class="btn-oauth" data-p="github"><svg viewBox="0 0 24 24"><path fill="#24292f" d="M12 0C5.4 0 0 5.4 0 12c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6C20.6 21.8 24 17.3 24 12c0-6.6-5.4-12-12-12z"/></svg>GitHub</button>
+          <button type="button" class="btn-oauth" data-p="discord"><svg viewBox="0 0 24 24"><path fill="#5865F2" d="M20.3 4.4A19 19 0 0 0 15.6 3l-.4.7a14 14 0 0 1 4.1 1.3 13 13 0 0 0-11-.4l.4-1.6A19 19 0 0 0 3.7 4.4C.8 8.7 0 12.9.4 17a19 19 0 0 0 5.8 2.9l.7-1.2c-.7-.3-1.4-.6-2-1l.4-.3a13 13 0 0 0 11.4 0l.4.3c-.6.4-1.3.7-2 1l.7 1.2A19 19 0 0 0 23.6 17c.4-4.7-.7-8.9-3.3-12.6zM8.5 14.5c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3zm7 0c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3z"/></svg>Discord</button>
+        </div>
+        <div class="setup" id="setup" hidden>
+          <div class="setup-head">Подключение проекта Supabase</div>
+          <p>Вставь URL и anon-ключ проекта (Project Settings → API), выполни <b>supabase/schema.sql</b> в SQL Editor и включи провайдеров в Authentication → Providers.</p>
+          <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
+          <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
+          <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
+        </div>
+        <a href="#" class="setup-link" id="cfgToggle">настроить подключение</a>
+      </div>
+    </div>
   </div>
+  <div class="auth-foot wrap">ЛУГ · некоммерческая ностальгия · <span id="authYear"></span></div>
 </div>
 
+<div id="shell" class="shell" hidden>
+  <header class="top">
+    <div class="wrap top-in">
+      <a href="#/profile" class="logo">ЛУГ</a>
+      <div class="top-search"><input id="gSearch" placeholder="Поиск людей и групп" autocomplete="off"><div id="gResults" class="g-results" hidden></div></div>
+      <nav class="top-links"><a href="#/feed">новости</a><a href="#/im">сообщения</a><a href="#/games">игры</a></nav>
+      <div class="top-me"><img id="topAvatar" alt=""><a href="#/profile" id="topName">…</a><button type="button" id="logout" title="Выйти">выход</button></div>
+    </div>
+  </header>
+  <div class="wrap layout">
+    <aside class="side">
+      <ul class="nav" id="nav"></ul>
+      <div class="side-box"><div class="side-head">Кто в сети</div><ul id="onlineList" class="mini-people"></ul></div>
+      <div class="side-ad"><b>Неоновый луг</b><span>Зажги маяк вместе с друзьями. Раздел «Игры».</span><a href="#/games">играть →</a></div>
+    </aside>
+    <main class="main" id="main"></main>
+  </div>
+  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/games">игры</a></footer>
+</div>
+
+<div id="toasts" class="toasts"></div>
+<div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
-<script src="js/save.js"></script>
-<script src="js/world.js"></script>
-<script src="js/net.js"></script>
-<script src="js/audio.js"></script>
+<script src="js/core.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/social.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/game.js"></script>
-<script src="js/main.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

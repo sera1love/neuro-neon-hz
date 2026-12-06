@@ -1,5 +1,7 @@
 const Auth = (() => {
   let mode = "in";
+  let phonePending = "";
+  let cooldown = 0;
   function msg(text, kind) {
     const box = el("authMsg");
     if (!text) { box.hidden = true; return; }
@@ -19,9 +21,20 @@ const Auth = (() => {
     const box = el("promoFire");
     box.innerHTML = "";
     for (let i = 0; i < 7; i++) {
-      const f = h("i", { style: { left: (4 + i * 12) + "%", top: (18 + (i * 37) % 62) + "%", animationDelay: (-i * 1.3) + "s", animationDuration: (7 + i) + "s", background: PALETTE[i % PALETTE.length], boxShadow: "0 0 12px 4px " + PALETTE[i % PALETTE.length] + "88" } });
-      box.append(f);
+      box.append(h("i", { style: { left: (4 + i * 12) + "%", top: (18 + (i * 37) % 62) + "%", animationDelay: (-i * 1.3) + "s", animationDuration: (7 + i) + "s", background: PALETTE[i % PALETTE.length], boxShadow: "0 0 12px 4px " + PALETTE[i % PALETTE.length] + "88" } }));
     }
+  }
+  function humanError(err) {
+    const t = String(err && err.message || err);
+    if (/Invalid login/i.test(t)) return "Почта или пароль не подошли.";
+    if (/already registered|exists/i.test(t)) return "Такой аккаунт уже есть — попробуй войти.";
+    if (/Email not confirmed/i.test(t)) return "Почта ещё не подтверждена — проверь ящик.";
+    if (/not enabled|unsupported|provider is not enabled/i.test(t)) return "Этот способ входа выключен в Supabase → Authentication → Providers.";
+    if (/phone.*disabled|Unsupported phone provider|SMS/i.test(t)) return "Телефонный вход не настроен: включи Phone в Supabase и подключи SMS-провайдера (Twilio и т.п.).";
+    if (/rate limit|security purposes|after \d+ seconds/i.test(t)) return "Слишком часто — подожди полминуты и попробуй снова.";
+    if (/Unable to validate|invalid.*phone/i.test(t)) return "Номер не прошёл проверку. Формат: +7 900 123-45-67.";
+    if (/expired|invalid otp|Invalid token|token has expired/i.test(t)) return "Код неверный или устарел — запроси новый.";
+    return t;
   }
   async function submit(e) {
     e.preventDefault();
@@ -40,21 +53,62 @@ const Auth = (() => {
         const { error } = await SB.auth.signInWithPassword({ email, password: pass });
         if (error) throw error;
       }
-    } catch (err) {
-      const t = String(err && err.message || err);
-      msg(/Invalid login/i.test(t) ? "Почта или пароль не подошли." : /already registered|exists/i.test(t) ? "Такой аккаунт уже есть — попробуй войти." : /Email not confirmed/i.test(t) ? "Почта ещё не подтверждена — проверь ящик." : t);
-    } finally { el("authGo").disabled = false; }
+    } catch (err) { msg(humanError(err)); }
+    finally { el("authGo").disabled = false; }
   }
-  async function oauth(provider) {
+  async function google() {
     if (!SB) { msg("Сначала подключи проект Supabase."); return; }
     msg("");
     try {
-      const { error } = await SB.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+      const { error } = await SB.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
       if (error) throw error;
-    } catch (err) {
-      const t = String(err && err.message || err);
-      msg(/not enabled|unsupported/i.test(t) ? "Провайдер " + provider + " выключен в Supabase → Authentication → Providers." : t);
-    }
+    } catch (err) { msg(humanError(err)); }
+  }
+  function normPhone(raw) {
+    let s = String(raw || "").replace(/[^\d+]/g, "");
+    if (s.startsWith("8") && s.length === 11) s = "+7" + s.slice(1);
+    if (!s.startsWith("+")) s = "+" + s;
+    return /^\+\d{8,15}$/.test(s) ? s : "";
+  }
+  async function sendCode(e) {
+    e.preventDefault();
+    if (!SB) { msg("Сначала подключи проект Supabase."); return; }
+    if (Date.now() < cooldown) { msg("Код уже отправлен — подожди " + Math.ceil((cooldown - Date.now()) / 1000) + "с."); return; }
+    const phone = normPhone(el("aPhone").value);
+    if (!phone) { msg("Номер в формате +7 900 123-45-67 (8–15 цифр после +)."); return; }
+    el("phoneSend").disabled = true;
+    try {
+      const { error } = await SB.auth.signInWithOtp({ phone, options: { shouldCreateUser: true } });
+      if (error) throw error;
+      phonePending = phone;
+      cooldown = Date.now() + 30000;
+      el("phoneForm").hidden = true;
+      el("codeForm").hidden = false;
+      msg("Код ушёл на " + phone + ". Введи его ниже.", "ok");
+      setTimeout(() => el("aCode").focus(), 30);
+    } catch (err) { msg(humanError(err)); }
+    finally { el("phoneSend").disabled = false; }
+  }
+  async function verifyCode(e) {
+    e.preventDefault();
+    if (!phonePending) { msg("Сначала запроси код."); return; }
+    const token = el("aCode").value.trim();
+    if (!/^\d{4,8}$/.test(token)) { msg("Код — это цифры из SMS."); return; }
+    el("phoneVerify").disabled = true;
+    try {
+      const { error } = await SB.auth.verifyOtp({ phone: phonePending, token, type: "sms" });
+      if (error) throw error;
+      msg("Готово, входим…", "ok");
+    } catch (err) { msg(humanError(err)); }
+    finally { el("phoneVerify").disabled = false; }
+  }
+  function resetPhone() {
+    phonePending = "";
+    el("codeForm").hidden = true;
+    el("phoneForm").hidden = false;
+    el("aCode").value = "";
+    msg("");
+    el("aPhone").focus();
   }
   function saveCfg() {
     const url = el("cfgUrl").value.trim().replace(/\/+$/, ""), key = el("cfgKey").value.trim();
@@ -68,7 +122,11 @@ const Auth = (() => {
     paint();
     el("authForm").addEventListener("submit", submit);
     el("authSwap").addEventListener("click", e => { e.preventDefault(); mode = mode === "in" ? "up" : "in"; paint(); });
-    document.querySelectorAll(".btn-oauth").forEach(b => b.addEventListener("click", () => oauth(b.dataset.p)));
+    el("googleBtn").addEventListener("click", google);
+    el("phoneToggle").addEventListener("click", () => { el("phoneBox").hidden = !el("phoneBox").hidden; if (!el("phoneBox").hidden) el("aPhone").focus(); });
+    el("phoneForm").addEventListener("submit", sendCode);
+    el("codeForm").addEventListener("submit", verifyCode);
+    el("phoneReset").addEventListener("click", resetPhone);
     el("cfgToggle").addEventListener("click", e => { e.preventDefault(); el("setup").hidden = !el("setup").hidden; });
     el("cfgSave").addEventListener("click", saveCfg);
     el("cfgUrl").value = CFG.url;

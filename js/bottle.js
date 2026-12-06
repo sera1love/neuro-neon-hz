@@ -2,7 +2,7 @@ const Bottle = (() => {
   const ACTS = [
     { i: "💋", t: "Поцеловать в щёчку", l: "звонкий чмок в щёчку. Виртуально, но засчитано по-настоящему." },
     { i: "🤗", t: "Обнять крепко", l: "обнимает так, что хрустят пиксели." },
-    { i: "💌", t: "Признаться в симпатии", l: "берёт_deep вдох и признаётся. Свидетели — весь стол." },
+    { i: "💌", t: "Признаться в симпатии", l: "берёт глубокий вдох и признаётся. Свидетели — весь стол." },
     { i: "✨", t: "Сделать комплимент", l: "говорит комплимент, и он обязан быть настоящим." },
     { i: "🪶", t: "Пощекотать", l: "запускает щекотку через экран. Увёртываться бесполезно." },
     { i: "🎤", t: "Спеть серенаду", l: "поёт серенаду. Одна строчка, но с душой." },
@@ -39,28 +39,39 @@ const Bottle = (() => {
       this.host = host;
       this.room = String(room || "bottle").slice(0, 40);
       this.tab = ME.id.slice(0, 8) + "-" + Math.random().toString(36).slice(2, 7);
-      this.roster = []; this.bots = []; this.hostTab = this.tab;
+      this.roster = []; this.bots = []; this.hostTab = this.tab; this.rows = new Map();
       this.turn = 0; this.target = null; this.actor = null; this.phase = "idle";
-      this.offer = []; this.act = null; this.angle = 0; this.spinning = false; this.round = 0;
-      this.stats = new Map(); this.running = true; this.deadline = 0;
+      this.offer = [0, 1, 2]; this.act = null; this.angle = 0; this.spinning = false; this.round = 0;
+      this.stats = new Map(); this.running = true; this.deadline = 0; this.submitted = 0;
       this.build(); this.bind(); this.net(); this.paint();
       this.timer = setInterval(() => this.tick(), 400);
     }
     build() {
       const d = this.d = {};
-      d.count = h("b", { text: "1" });
-      d.round = h("b", { text: "0" });
+      d.count = h("b", { text: "1" }); d.round = h("b", { text: "0" });
       d.sound = h("button", { class: "bt-btn", type: "button", text: Snd.muted ? "🔇" : "🔊" });
       d.bots = h("button", { class: "bt-btn", type: "button", text: "+ компания" });
       d.exit = h("button", { class: "bt-btn", type: "button", text: "выйти" });
       d.table = h("div", { class: "bt-table" });
       d.shadow = h("div", { class: "bt-shadow" });
       d.bottle = h("div", { class: "bt-bottle", html: '<svg viewBox="0 0 60 230"><defs><linearGradient id="btGlass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#07301f"/><stop offset=".16" stop-color="#1f7d52"/><stop offset=".34" stop-color="#9df7cd"/><stop offset=".5" stop-color="#2fa271"/><stop offset=".74" stop-color="#0f5136"/><stop offset="1" stop-color="#05231a"/></linearGradient><linearGradient id="btCork" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a22"/><stop offset=".4" stop-color="#e0a95c"/><stop offset="1" stop-color="#7a4c1c"/></linearGradient></defs><path d="M30 2 l7 12 h-14 z" fill="#ffd166"/><rect x="23" y="12" width="14" height="16" rx="4" fill="url(#btCork)" stroke="#4a2c0e" stroke-width="1.5"/><path d="M24 27 h12 v34 c0 8 14 16 14 34 v108 a12 12 0 0 1 -12 12 h-16 a12 12 0 0 1 -12 -12 v-108 c0 -18 14 -26 14 -34 z" fill="url(#btGlass)" stroke="#04211a" stroke-width="2"/><path d="M28 40 c0 12 -12 20 -12 36 v104" stroke="#eafff5" stroke-width="4" stroke-linecap="round" fill="none" opacity=".55"/><path d="M44 78 v96" stroke="#04211a" stroke-width="3" stroke-linecap="round" opacity=".35"/><rect x="12" y="118" width="36" height="46" rx="4" fill="#f7edd8" stroke="#c9b48c" stroke-width="1.5"/><text x="30" y="136" font-family="Verdana,sans-serif" font-size="11" font-weight="bold" fill="#3b6289" text-anchor="middle">ЛУГ</text><text x="30" y="150" font-family="Verdana,sans-serif" font-size="8" fill="#77808a" text-anchor="middle">2007</text><ellipse cx="30" cy="196" rx="14" ry="6" fill="#04211a" opacity=".35"/></svg>' });
-      d.tip = h("div", { class: "bt-tip" });
       d.hub = h("div", { class: "bt-hub" });
       d.table.append(d.shadow, d.bottle, d.hub);
-      d.card = h("div", { class: "bt-card" });
-      d.actions = h("div", { class: "bt-actions" });
+      d.spinBtn = h("button", { class: "bt-btn pri big", type: "button", text: "🍾 Крутить бутылку", onclick: () => this.spin() });
+      d.actBtns = [0, 1, 2].map(i => {
+        const ic = h("span", { class: "ic" }), tx = h("span", { class: "tx" }), kb = h("span", { class: "kb", text: String(i + 1) });
+        const b = h("button", { class: "bt-act", type: "button", onclick: () => this.choose(i) }, [ic, tx, kb]);
+        b.hidden = true;
+        return { b, ic, tx };
+      });
+      d.yes = h("button", { class: "bt-btn pri big", type: "button", text: "✔ Принять", onclick: () => this.respond(true) });
+      d.no = h("button", { class: "bt-btn big", type: "button", text: "✖ Отбиться", onclick: () => this.respond(false) });
+      d.yes.hidden = d.no.hidden = true;
+      d.actions = h("div", { class: "bt-actions" }, [d.spinBtn, ...d.actBtns.map(a => a.b), d.yes, d.no]);
+      d.cardTitle = h("h4", { text: "ОЧЕРЕДЬ" });
+      d.cardText = h("p", { text: "" });
+      d.cardNote = h("p", { class: "small", style: { marginTop: "8px", color: "#c0a8c4" } });
+      d.card = h("div", { class: "bt-card" }, [d.cardTitle, d.cardText, d.cardNote]);
       d.stage = h("div", { class: "bt-stage" }, [d.table, d.actions, d.card]);
       d.log = h("div", { class: "bt-log" });
       d.people = h("ul", { class: "bt-people" });
@@ -72,7 +83,7 @@ const Bottle = (() => {
           h("div", { class: "bt-sec" }, [h("h4", {}, ["ОЧАРОВАНИЕ"]), d.people]),
           h("div", { class: "bt-sec" }, [h("h4", {}, ["ЛЕНТА ДЕЙСТВИЙ"]), d.log, d.sayForm])
         ])]),
-        h("div", { class: "bt-keys", text: "Как в той самой бутылочке: крутишь — стрелка указывает на человека, выбираешь ему действие, он принимает или уворачивается. Никакой «правды на слово» — всё происходит здесь и видно в ленте. Одному скучно: жми «+ компания»." })
+        h("div", { class: "bt-keys", text: "Как в той самой бутылочке: крутишь — горлышко указывает на человека, выбираешь ему действие, он принимает или уворачивается. Никакой правды на слово — всё происходит здесь и видно в ленте. Одному скучно: жми «+ компания»." })
       ]);
       this.host.innerHTML = "";
       this.host.append(d.root);
@@ -87,8 +98,12 @@ const Bottle = (() => {
       this.kd = e => {
         const tag = (e.target && e.target.tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea") return;
-        if (e.key === " " && this.phase === "idle") { e.preventDefault(); this.spin(); }
+        if (e.key === " " && this.phase === "idle") { e.preventDefault(); Snd.init(); this.spin(); }
         if (["1", "2", "3"].includes(e.key) && this.phase === "pick" && this.actor === this.tab) this.choose(parseInt(e.key) - 1);
+        if (this.phase === "respond" && this.target === this.tab) {
+          if (e.key.toLowerCase() === "y" || e.key === "Enter") this.respond(true);
+          if (e.key.toLowerCase() === "n") this.respond(false);
+        }
       };
       window.addEventListener("keydown", this.kd);
     }
@@ -150,7 +165,8 @@ const Bottle = (() => {
         case "spin": {
           if (this.spinning) return;
           this.spinning = true; this.phase = "spin";
-          this.target = m.target; this.actor = m.actor; this.offer = m.deck || [0, 1, 2];
+          this.target = m.target; this.actor = m.actor;
+          this.offer = Array.isArray(m.deck) && m.deck.length ? m.deck : [0, 1, 2];
           this.round = int(m.round, this.round + 1);
           const seats = this.seats(), idx = Math.max(0, seats.findIndex(s => s.id === m.target));
           const deg = num(m.deg, 360 / Math.max(1, seats.length) * idx);
@@ -172,13 +188,12 @@ const Bottle = (() => {
             this.paint();
             const a = this.seat(this.actor);
             if (a && a.bot && this.isHost()) setTimeout(() => { if (this.running && this.phase === "pick") this.send({ t: "act", a: this.offer[Math.floor(Math.random() * this.offer.length)] }); }, 1200);
-          }, 4400);
+          }, 4500);
           break;
         }
         case "act": {
           this.act = ACTS[clamp(int(m.a, 0), 0, ACTS.length - 1)];
-          this.phase = "respond";
-          this.deadline = Date.now() + 14000;
+          this.phase = "respond"; this.deadline = Date.now() + 14000;
           Snd.pick();
           const a = this.seat(this.actor), t = this.seat(this.target);
           this.feed((a ? a.name : "Кто-то") + " → " + (t ? t.name : "кому-то"), this.act.i + " " + this.act.t, a ? a.color : "#ff8ae8");
@@ -195,6 +210,7 @@ const Bottle = (() => {
           break;
         }
         case "res": {
+          if (this.phase !== "respond") break;
           const ok = !!m.ok;
           const aid = this.actor, tid = m.as || this.target;
           const a = this.seat(aid), t = this.seat(tid);
@@ -209,7 +225,7 @@ const Bottle = (() => {
           this.turn = ni >= 0 ? ni : (this.turn + 1) % Math.max(1, seats.length);
           this.phase = "idle"; this.act = null; this.target = null; this.actor = null; this.deadline = 0;
           this.paint();
-          if (tid === this.tab) this.submit();
+          if (tid === this.tab || aid === this.tab) this.submit();
           break;
         }
         case "say": { const s = this.seat(from) || { name: "Светляк", color: "#ff8ae8" }; this.line(s.name, s.color, String(m.text || "").slice(0, 160)); break; }
@@ -237,7 +253,7 @@ const Bottle = (() => {
     submit() {
       const me = this.stats.get(this.tab);
       const v = me ? me.s : 0;
-      if (v <= (this.submitted || 0)) return;
+      if (v <= this.submitted) return;
       this.submitted = v;
       SB.from("game_scores").upsert({ user_id: ME.id, game: "bottle", score: v, meta: { done: me.done, dodge: me.dodge }, updated_at: new Date().toISOString() }).then(() => {}).catch(() => {});
     }
@@ -247,52 +263,68 @@ const Bottle = (() => {
     trim() { while (this.d.log.children.length > 50) this.d.log.firstChild.remove(); this.d.log.scrollTop = this.d.log.scrollHeight; }
     paint() {
       const d = this.d, seats = this.seats(), turn = this.turnSeat();
-      d.count.textContent = String(seats.length);
-      d.round.textContent = String(this.round);
-      d.table.querySelectorAll(".bt-seat").forEach(n => n.remove());
-      seats.forEach((s, i) => {
+      const set = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+      set(d.count, String(seats.length));
+      set(d.round, String(this.round));
+      const nodes = d.table.querySelectorAll(".bt-seat");
+      if (nodes.length !== seats.length) {
+        nodes.forEach(n => n.remove());
+        seats.forEach(s => {
+          const node = h("div", { class: "bt-seat", "data-id": s.id }, [
+            h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 52), alt: "" }),
+            h("div", { class: "nm", text: (s.bot ? "🤖 " : "") + s.name })
+          ]);
+          d.table.append(node);
+        });
+      }
+      d.table.querySelectorAll(".bt-seat").forEach((node, i) => {
+        const s = seats[i];
+        if (!s) return;
         const a = (i / seats.length) * Math.PI * 2 - Math.PI / 2;
-        const node = h("div", { class: "bt-seat" + (turn && turn.id === s.id ? " turn" : "") + (this.target === s.id ? " target" : "") + (s.id === this.tab ? " me" : "") }, [
-          h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 52), alt: "" }),
-          h("div", { class: "nm", text: (s.bot ? "🤖 " : "") + s.name })
-        ]);
         node.style.left = (50 + Math.cos(a) * 43) + "%";
         node.style.top = (50 + Math.sin(a) * 43) + "%";
-        d.table.append(node);
+        node.classList.toggle("turn", !!(turn && turn.id === s.id));
+        node.classList.toggle("target", this.target === s.id);
+        node.classList.toggle("me", s.id === this.tab);
+        node.dataset.id = s.id;
       });
-      d.actions.innerHTML = "";
-      d.card.innerHTML = "";
+      const mineTurn = !!(turn && turn.id === this.tab);
+      d.spinBtn.hidden = this.phase !== "idle";
+      d.spinBtn.disabled = !mineTurn || seats.length < 2;
+      set(d.spinBtn, mineTurn ? "🍾 Крутить бутылку" : "Крутит " + (turn ? turn.name : "…"));
+      const picking = this.phase === "pick";
+      d.actBtns.forEach((a, i) => {
+        a.b.hidden = !picking;
+        a.b.disabled = this.actor !== this.tab;
+        const act = ACTS[this.offer[i] != null ? this.offer[i] : i];
+        set(a.ic, act.i);
+        set(a.tx, act.t);
+      });
+      const responding = this.phase === "respond" && this.target === this.tab;
+      d.yes.hidden = d.no.hidden = !responding;
       const a = this.seat(this.actor), t = this.seat(this.target);
-      if (this.phase === "idle") {
-        const mine = turn && turn.id === this.tab;
-        d.actions.append(h("button", { class: "bt-btn pri big", type: "button", text: mine ? "🍾 Крутить бутылку" : "Крутит " + (turn ? turn.name : "…"), disabled: !mine || seats.length < 2, onclick: () => this.spin() }));
-        d.card.append(h("h4", { text: "ОЧЕРЕДЬ" }), h("p", {}, ["Крутит ", h("span", { class: "who", text: turn ? turn.name : "…" }), seats.length < 2 ? ". Нужно минимум двое — добавь компанию." : ". Пробел тоже работает."]));
-      } else if (this.phase === "spin") {
-        d.card.append(h("h4", { text: "КРУТИТСЯ" }), h("p", { text: "Стекло пошло по кругу, сейчас кто-то попадёт…" }));
-      } else if (this.phase === "pick") {
-        const mine = this.actor === this.tab;
-        d.card.append(h("h4", { text: "ВЫБЕРИ ДЕЙСТВИЕ" }), h("p", {}, [h("span", { class: "who", text: a ? a.name : "Кто-то" }), " → ", h("span", { class: "who", text: t ? t.name : "кому-то" })]));
-        this.offer.forEach((ai, i) => {
-          const act = ACTS[ai];
-          d.actions.append(h("button", { class: "bt-act", type: "button", disabled: !mine, onclick: () => this.choose(i) }, [h("span", { class: "ic", text: act.i }), h("span", { class: "tx", text: act.t }), h("span", { class: "kb", text: String(i + 1) })]));
-        });
-        if (!mine) d.card.append(h("p", { class: "small", style: { marginTop: "8px", color: "#c0a8c4" }, text: "Выбирает " + (a ? a.name : "кто-то") + "…" }));
-      } else if (this.phase === "respond") {
-        const mine = this.target === this.tab;
-        d.card.append(h("h4", { text: (this.act ? this.act.i + " " + this.act.t : "ДЕЙСТВИЕ").toUpperCase() }), h("p", {}, [h("span", { class: "who", text: a ? a.name : "Кто-то" }), " ", this.act ? this.act.l : "", " ", h("span", { class: "who", text: t ? t.name : "Кто-то" }), "."]));
-        if (mine) {
-          d.actions.append(h("button", { class: "bt-btn pri big", type: "button", text: "✔ Принять", onclick: () => this.respond(true) }));
-          d.actions.append(h("button", { class: "bt-btn big", type: "button", text: "✖ Отбиться", onclick: () => this.respond(false) }));
-        } else d.card.append(h("p", { class: "small", style: { marginTop: "8px", color: "#c0a8c4" }, text: "Решает " + (t ? t.name : "кто-то") + "…" }));
-      }
-      d.people.innerHTML = "";
+      let title = "ОЧЕРЕДЬ", text = "", note = "";
+      if (this.phase === "idle") text = "Крутит " + (turn ? turn.name : "…") + (seats.length < 2 ? ". Нужно минимум двое — добавь компанию." : ". Пробел тоже работает.");
+      else if (this.phase === "spin") { title = "КРУТИТСЯ"; text = "Стекло пошло по кругу, сейчас кто-то попадёт…"; }
+      else if (this.phase === "pick") { title = "ВЫБЕРИ ДЕЙСТВИЕ"; text = (a ? a.name : "Кто-то") + " → " + (t ? t.name : "кому-то"); note = this.actor === this.tab ? "Клавиши 1, 2, 3 тоже выбирают." : "Выбирает " + (a ? a.name : "кто-то") + "…"; }
+      else if (this.phase === "respond") { title = (this.act ? this.act.i + " " + this.act.t : "ДЕЙСТВИЕ").toUpperCase(); text = (a ? a.name : "Кто-то") + " " + (this.act ? this.act.l : "") + " " + (t ? t.name : "Кто-то") + "."; note = responding ? "Y — принять, N — отбиться." : "Решает " + (t ? t.name : "кто-то") + "…"; }
+      set(d.cardTitle, title); set(d.cardText, text); set(d.cardNote, note);
+      const ids = new Set(seats.map(s => s.id));
+      for (const [id, row] of this.rows) if (!ids.has(id)) { row.li.remove(); this.rows.delete(id); }
       seats.slice().sort((x, y) => (this.stats.get(y.id) || { s: 0 }).s - (this.stats.get(x.id) || { s: 0 }).s).forEach(s => {
-        const st = this.stats.get(s.id) || { s: 0, done: 0, dodge: 0 };
-        d.people.append(h("li", { class: s.id === this.tab ? "me" : "" }, [
-          h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 22), alt: "" }),
-          h("span", { class: "n", text: (s.bot ? "🤖 " : "") + s.name + (turn && turn.id === s.id ? " ← крутит" : "") }),
-          h("span", { class: "s", text: "★" + st.s })
-        ]));
+        let row = this.rows.get(s.id);
+        if (!row) {
+          const nm = h("span", { class: "n" }), sc = h("span", { class: "s" });
+          const li = h("li", {}, [h("img", { src: s.avatar && s.avatar.startsWith("data:image") ? s.avatar : avatar({ id: s.uid || s.id, name: s.name, color: s.color }, 22), alt: "" }), nm, sc]);
+          d.people.append(li);
+          row = { li, nm, sc };
+          this.rows.set(s.id, row);
+        }
+        const st = this.stats.get(s.id) || { s: 0 };
+        set(row.nm, (s.bot ? "🤖 " : "") + s.name + (turn && turn.id === s.id ? " ← крутит" : ""));
+        set(row.sc, "★" + st.s);
+        row.li.classList.toggle("me", s.id === this.tab);
+        d.people.append(row.li);
       });
       d.bots.disabled = !this.isHost() || this.bots.length >= 6;
     }
@@ -301,6 +333,7 @@ const Bottle = (() => {
       clearInterval(this.timer); clearTimeout(this.spinT); clearTimeout(this.botT);
       window.removeEventListener("keydown", this.kd);
       if (this.ch) { try { this.ch.untrack(); SB.removeChannel(this.ch); } catch (e) {} this.ch = null; }
+      this.rows.clear();
       this.host.innerHTML = "";
     }
   }

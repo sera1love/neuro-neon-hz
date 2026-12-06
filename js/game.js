@@ -11,10 +11,10 @@ const MG = (() => {
     { k: "luck", n: "Удача искр", d: "+15% шанс ×2", ic: "✧", cost: [60, 110, 180, 270] }
   ];
   const BIO = [
-    { n: "Луг", sky: ["#05041a", "#0b0a2e", "#161244", "#0e2f4a"], tint: "#9dff3f", grass: "#1d5a66", spark: "#c6ff6b", dark: .66, bonus: 0, sh: 1 },
-    { n: "Низина", sky: ["#04061f", "#0a1030", "#12224a", "#0d3350"], tint: "#3fd8ff", grass: "#17506b", spark: "#7fe9ff", dark: .72, bonus: 1, sh: 2 },
-    { n: "Кристаллы", sky: ["#0a0420", "#170a35", "#241056", "#3a1160"], tint: "#ff4fd8", grass: "#4a2170", spark: "#ff8ae8", dark: .7, bonus: 3, sh: 2 },
-    { n: "Чаща", sky: ["#08030f", "#12061c", "#1c0a2a", "#2a0d24"], tint: "#ff5470", grass: "#3a1030", spark: "#ffb703", dark: .82, bonus: 5, sh: 3 }
+    { n: "Луг", sky: ["#05041a", "#0b0a2e", "#161244", "#0e2f4a"], tint: "#9dff3f", grass: "#1d5a66", spark: "#c6ff6b", dark: .62, bonus: 0, sh: 1 },
+    { n: "Низина", sky: ["#04061f", "#0a1030", "#12224a", "#0d3350"], tint: "#3fd8ff", grass: "#17506b", spark: "#7fe9ff", dark: .68, bonus: 1, sh: 2 },
+    { n: "Кристаллы", sky: ["#0a0420", "#170a35", "#241056", "#3a1160"], tint: "#ff4fd8", grass: "#4a2170", spark: "#ff8ae8", dark: .66, bonus: 3, sh: 2 },
+    { n: "Чаща", sky: ["#08030f", "#12061c", "#1c0a2a", "#2a0d24"], tint: "#ff5470", grass: "#3a1030", spark: "#ffb703", dark: .78, bonus: 5, sh: 3 }
   ];
   const EMOTES = ["❤️", "✨", "😂", "👋"];
   const hs = a => { a |= 0; a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); return (a ^ (a >>> 16)) >>> 0; };
@@ -37,7 +37,7 @@ const MG = (() => {
     ctx: null, gain: null, muted: Store.get("lug-mute", "0") === "1",
     init() { if (this.ctx) { try { this.ctx.resume(); } catch (e) {} return; } try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; this.ctx = new A(); this.gain = this.ctx.createGain(); this.gain.gain.value = this.muted ? 0 : .5; this.gain.connect(this.ctx.destination); } catch (e) { this.ctx = null; } },
     mute(m) { this.muted = m; Store.set("lug-mute", m ? "1" : "0"); try { if (this.gain) this.gain.gain.setTargetAtTime(m ? 0 : .5, this.ctx.currentTime, .04); } catch (e) {} },
-    t(f, dur, vol, type, slide) { if (!this.ctx || this.muted) return; try { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t0 + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur); o.connect(g); g.connect(this.gain); o.start(t0); o.stop(t0 + dur + .02); } catch (e) {} },
+    t(f, d, v, type, slide) { if (!this.ctx || this.muted) return; try { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t0 + d); const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(g); g.connect(this.gain); o.start(t0); o.stop(t0 + d + .02); } catch (e) {} },
     pick() { this.t([523, 659, 784, 880][Math.floor(Math.random() * 4)], .18, .1); },
     feed() { this.t(280 + Math.random() * 50, .07, .03, "triangle", 360); },
     lit() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.t(f, .6, .12), i * 90)); },
@@ -75,11 +75,13 @@ const MG = (() => {
       this.last = performance.now();
       this.raf = requestAnimationFrame(t => this.loop(t));
     }
-    S() { const u = this.upg; return { speed: 250 * (1 + .08 * u.speed), pick: 34 + 16 * u.magnet, cap: CAP0 + 120 * u.bag, pr: 240 * (1 + .2 * u.pulse), pf: 400 * (1 + .2 * u.pulse), flow: 12 * (1 + .25 * u.flow), heat: 100 + 25 * u.core, regen: 3 + .9 * u.core, light: 300 + 80 * u.halo, luck: .15 * u.luck }; }
+    S() { const u = this.upg; return { speed: 250 * (1 + .08 * u.speed), pick: 34 + 16 * u.magnet, cap: CAP0 + 120 * u.bag, pr: 240 * (1 + .2 * u.pulse), pf: 400 * (1 + .2 * u.pulse), flow: 12 * (1 + .25 * u.flow), heat: 100 + 25 * u.core, regen: 3 + .9 * u.core, light: 320 + 80 * u.halo, luck: .15 * u.luck }; }
+    myName() { return (ME && (fullName(ME) || ME.name)) || "Ты"; }
     build() {
       const d = this.d = {};
       d.night = h("b", { text: "1" }); d.lit = h("b", { text: "0" }); d.bio = h("span", { text: "Луг" }); d.coord = h("span", { text: "0:0" }); d.cnt = h("b", { text: "1" });
       d.save = h("span", { class: "mg-save", text: "☁ —" });
+      d.names = h("button", { class: "mg-btn on", type: "button", text: "ники" });
       d.sound = h("button", { class: "mg-btn" + (Snd.muted ? "" : " on"), type: "button", text: Snd.muted ? "🔇 звук" : "🔊 звук" });
       d.pause = h("button", { class: "mg-btn", type: "button", text: "⏸ пауза" });
       d.exit = h("button", { class: "mg-btn", type: "button", text: "выйти" });
@@ -103,7 +105,7 @@ const MG = (() => {
       d.say = h("input", { placeholder: "сказать лугу…", maxlength: "120" });
       d.sayForm = h("form", { class: "mg-say" }, [d.say]);
       d.root = h("div", { class: "mg" }, [
-        h("div", { class: "mg-top" }, [h("span", { class: "mg-title", text: "НЕОНОВЫЙ ЛУГ" }), h("span", { class: "mg-chip" }, ["НОЧЬ ", d.night]), h("span", { class: "mg-chip" }, ["◆ ", d.lit]), h("span", { class: "mg-chip" }, [d.bio, " · ", d.coord]), h("span", { class: "mg-chip" }, ["светляков ", d.cnt]), d.save, h("span", { class: "r" }, [d.sound, d.pause, d.exit])]),
+        h("div", { class: "mg-top" }, [h("span", { class: "mg-title", text: "НЕОНОВЫЙ ЛУГ" }), h("span", { class: "mg-chip" }, ["НОЧЬ ", d.night]), h("span", { class: "mg-chip" }, ["◆ ", d.lit]), h("span", { class: "mg-chip" }, [d.bio, " · ", d.coord]), h("span", { class: "mg-chip" }, ["светляков ", d.cnt]), d.save, h("span", { class: "r" }, [d.names, d.sound, d.pause, d.exit])]),
         h("div", { class: "mg-wrap" }, [d.stage, h("div", { class: "mg-side" }, [
           h("div", { class: "mg-sec" }, [h("h4", {}, ["РАДАР", h("span", { class: "r", text: "клик — пинг" })]), d.radar]),
           h("div", { class: "mg-sec" }, [h("h4", {}, ["АПГРЕЙДЕР", d.spent]), d.up, h("div", { style: { marginTop: "7px", display: "flex", gap: "6px", alignItems: "center" } }, [d.reset, h("span", { style: { fontSize: "9px", color: "#a99ecf" }, text: "возврат 70%" })])]),
@@ -111,7 +113,7 @@ const MG = (() => {
           h("div", { class: "mg-sec" }, [h("h4", {}, ["ЧАТ ЛУГА"]), d.chat, d.sayForm, h("div", { style: { display: "flex", gap: "5px", marginTop: "6px" } }, EMOTES.map((e, i) => h("button", { class: "mg-btn", type: "button", text: e, onclick: () => this.send({ t: "em", k: i }) })))])
         ])]),
         h("div", { class: "mg-keys" }, [["WASD", "лететь"], ["Shift", "рывок"], ["Space", "импульс"], ["E", "вливать"], ["Q", "подарить"], ["F", "перелёт"], ["1–4", "эмоции"], ["Esc", "пауза"]].map(([k, v]) => h("span", {}, [h("b", { text: k }), " " + v]))),
-        h("div", { class: "mg-keys", text: "Запас 300⚡, самая дорогая покупка 270⚡ — всё достижимо. Прогресс сохраняется в облако." })
+        h("div", { class: "mg-keys", text: "Ники рисуются плашкой поверх темноты — их видно в любом биоме. Кнопка «ники» переключает подписи. Запас 300⚡, самая дорогая покупка 270⚡." })
       ]);
       this.host.innerHTML = "";
       this.host.append(d.root);
@@ -119,6 +121,8 @@ const MG = (() => {
       this.rx = d.radar.getContext("2d");
       this.lcv = document.createElement("canvas");
       this.lx = this.lcv.getContext("2d");
+      this.showNames = Store.get("lug-names", "1") !== "0";
+      d.names.classList.toggle("on", this.showNames);
       this.buildUp();
       this.sys("Ты на лугу. Комната: " + this.room);
     }
@@ -220,6 +224,7 @@ const MG = (() => {
       d.tF.addEventListener("pointerdown", e => { e.preventDefault(); Snd.init(); this.feeding = true; });
       ["pointerup", "pointerleave", "pointercancel"].forEach(ev => d.tF.addEventListener(ev, () => { this.feeding = false; }));
       d.tW.addEventListener("pointerdown", e => { e.preventDefault(); this.travel(); });
+      d.names.addEventListener("click", () => { this.showNames = !this.showNames; Store.set("lug-names", this.showNames ? "1" : "0"); d.names.classList.toggle("on", this.showNames); });
       d.sound.addEventListener("click", () => { Snd.init(); Snd.mute(!Snd.muted); d.sound.textContent = Snd.muted ? "🔇 звук" : "🔊 звук"; d.sound.classList.toggle("on", !Snd.muted); });
       d.pause.addEventListener("click", () => this.togglePause());
       d.exit.addEventListener("click", () => { this.persist(true); App.go("#/games"); });
@@ -255,7 +260,7 @@ const MG = (() => {
         this.ch = SB.channel("lug-mg:" + this.room, { config: { broadcast: { self: true }, presence: { key: this.tab } } });
         this.ch.on("broadcast", { event: "m" }, ({ payload }) => { if (payload && payload.from) this.onMsg(String(payload.from), payload); });
         this.ch.on("presence", { event: "sync" }, () => this.syncRoster());
-        this.ch.subscribe(async s => { if (s !== "SUBSCRIBED" || !this.running) return; try { await this.ch.track({ id: this.tab, name: fullName(ME), color: ME.color || "#ffb703", at: Date.now() }); } catch (e) {} this.send({ t: "he" }); this.syncRoster(); });
+        this.ch.subscribe(async s => { if (s !== "SUBSCRIBED" || !this.running) return; try { await this.ch.track({ id: this.tab, name: this.myName(), color: ME.color || "#ffb703", at: Date.now() }); } catch (e) {} this.send({ t: "he" }); this.syncRoster(); });
       } catch (e) { this.ch = null; this.sys("Сеть недоступна — играешь один"); }
     }
     send(m) { if (!this.ch) { this.onMsg(this.tab, { ...m, from: this.tab }); return; } try { this.ch.send({ type: "broadcast", event: "m", payload: { ...m, from: this.tab } }); } catch (e) {} }
@@ -265,13 +270,14 @@ const MG = (() => {
       if (this.ch) { try { state = this.ch.presenceState() || {}; } catch (e) { return; } }
       const arr = [];
       for (const k in state) { const m = Array.isArray(state[k]) ? state[k][0] : null; if (m && m.id) arr.push({ id: String(m.id), name: String(m.name || "Светляк").slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : "#ffb703", at: num(m.at, 0) }); }
-      if (!arr.some(p => p.id === this.tab)) arr.push({ id: this.tab, name: fullName(ME), color: ME.color || "#ffb703", at: Date.now() });
+      if (!arr.some(p => p.id === this.tab)) arr.push({ id: this.tab, name: this.myName(), color: ME.color || "#ffb703", at: Date.now() });
       arr.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
       const before = new Set(this.roster.map(p => p.id));
       this.roster = arr; this.hostTab = arr[0].id;
       arr.forEach(p => { if (!before.has(p.id) && p.id !== this.tab && before.size) this.sys("✦ " + p.name + " залетел на луг"); });
       const now = new Set(arr.map(p => p.id));
       before.forEach(id => { if (!now.has(id)) this.players.delete(id); });
+      for (const [id, p] of this.players) { const meta = arr.find(r => r.id === id); if (meta) { p.name = meta.name; p.color = meta.color; } }
       this.paintRoster();
       if (this.isHost()) arr.forEach(p => { if (!before.has(p.id) && p.id !== this.tab) this.send({ t: "wl", to: p.id, state: this.snap() }); });
     }
@@ -313,6 +319,7 @@ const MG = (() => {
           if (!p) { if (this.players.size > 50) break; const meta = this.roster.find(r => r.id === from) || { name: "Светляк", color: "#b18cff" }; p = { x, y, tx: x, ty: y, name: meta.name, color: meta.color, e: 0, h: 100, score: 0, trail: [], bubble: null, emote: null, ph: Math.random() * 7 }; this.players.set(from, p); }
           p.tx = clamp(x, -6e5, 6e5); p.ty = clamp(y, -6e5, 6e5);
           p.e = clamp(int(m.e, 0), 0, 99999); p.h = clamp(int(m.h, 100), 0, 999); p.score = clamp(int(m.s, 0), 0, 9e6); p.sprint = !!m.sp;
+          if (m.n) p.name = String(m.n).slice(0, 30);
           break;
         }
         case "pk": {
@@ -342,7 +349,7 @@ const MG = (() => {
         case "bs": { if (from !== this.hostTab) break; const b = this.beacon(String(m.b || "")), e = num(m.e, 0); if (e > b.e) b.e = e; break; }
         case "lt": if (from === this.hostTab || mine) this.applyLit(m); break;
         case "nt": if (from === this.hostTab || mine) this.applyNight(m); break;
-        case "ch": { const t = String(m.text || "").slice(0, 120); if (!t) break; const meta = this.roster.find(r => r.id === from) || { name: "Светляк", color: "#a99ecf" }; this.line(meta.name, meta.color, t); const p = mine ? this.self : this.players.get(from); if (p) p.bubble = { text: t, until: performance.now() + 4000 }; break; }
+        case "ch": { const t = String(m.text || "").slice(0, 120); if (!t) break; const meta = this.roster.find(r => r.id === from) || { name: this.myName(), color: "#a99ecf" }; this.line(meta.name, meta.color, t); const p = mine ? this.self : this.players.get(from); if (p) p.bubble = { text: t, until: performance.now() + 4000 }; break; }
         case "em": { const p = mine ? this.self : this.players.get(from); if (p) p.emote = { k: clamp(int(m.k, 0), 0, 3), until: performance.now() + 1500 }; break; }
         case "ps": {
           const x = num(m.x, NaN), y = num(m.y, NaN);
@@ -414,7 +421,13 @@ const MG = (() => {
       for (let i = 0; i < 30; i++) this.parts.push({ x: this.self.x + Math.random() * 520 - 260, y: this.self.y + Math.random() * 340 - 200, vx: Math.random() * 120 - 60, vy: -140 - Math.random() * 180, life: 1 + Math.random() * .6, age: 0, r: 2 + Math.random() * 2, color: PALETTE[i % PALETTE.length], g: 190, d: .5 });
       this.persist(true);
     }
-    submit() { const s = Math.round(this.self.score); if (s <= this.submitted) return; this.submitted = s; api.submitScore(s, this.st.night, this.self.sparks).catch(() => {}); }
+    submit() {
+      const s = Math.round(this.self.score);
+      if (s <= this.submitted) return;
+      this.submitted = s;
+      api.submitScore(s, this.st.night, this.self.sparks).catch(() => {});
+      SB.from("game_scores").upsert({ user_id: ME.id, game: "meadow", score: s, meta: { night: this.st.night }, updated_at: new Date().toISOString() }).then(() => {}).catch(() => {});
+    }
     cell(cx, cy) {
       cx = clamp(int(cx, 0), -100000, 100000); cy = clamp(int(cy, 0), -100000, 100000);
       const key = cx + ":" + cy;
@@ -646,7 +659,7 @@ const MG = (() => {
         if (s.h <= 0) this.die();
         this.aMove += dt;
         const rate = this.roster.length > 12 ? .25 : this.roster.length > 5 ? .16 : .1;
-        if (this.aMove >= rate) { this.aMove = 0; this.send({ t: "mv", x: Math.round(s.x), y: Math.round(s.y), e: Math.floor(s.e), h: Math.round(s.h), s: Math.round(s.score), sp: sprint ? 1 : 0 }); }
+        if (this.aMove >= rate) { this.aMove = 0; this.send({ t: "mv", x: Math.round(s.x), y: Math.round(s.y), e: Math.floor(s.e), h: Math.round(s.h), s: Math.round(s.score), sp: sprint ? 1 : 0, n: this.myName() }); }
       }
       for (const p of this.players.values()) { const f = 1 - Math.exp(-dt * 11); p.x += (p.tx - p.x) * f; p.y += (p.ty - p.y) * f; p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 14) p.trail.shift(); }
       if (this.isHost()) {
@@ -817,29 +830,51 @@ const MG = (() => {
       g.drawImage(this.lcv, 0, 0, this.w, this.h);
       g.save(); world();
       g.textAlign = "center";
-      const label = p => {
-        if (!see(p.x, p.y, 130)) return;
-        const self = p === this.self;
-        const name = self ? fullName(ME) : p.name;
+      g.textBaseline = "alphabetic";
+      const plate = (p, self) => {
+        if (!this.showNames && !self) return;
+        if (!see(p.x, p.y, 160)) return;
         const col = self ? (ME.color || "#ffb703") : p.color;
-        g.font = "600 12px Manrope, sans-serif"; g.lineWidth = 3; g.strokeStyle = "rgba(5,4,26,.9)";
-        g.strokeText(name, p.x, p.y - 27); g.fillStyle = "#f7edd8"; g.fillText(name, p.x, p.y - 27);
-        const sc = Math.round(self ? this.self.score : p.score);
-        if (sc > 0) { g.font = "9px Manrope, sans-serif"; g.fillStyle = "#ffd166"; g.fillText("★" + sc, p.x, p.y - 39); }
-        if (p.emote && p.emote.until > now) { const f = 1 - (p.emote.until - now) / 1500; g.font = Math.round(22 + Math.sin(f * 3.14) * 7) + "px sans-serif"; g.globalAlpha = f > .8 ? clamp((1 - f) * 5, 0, 1) : 1; g.fillText(EMOTES[p.emote.k], p.x, p.y - 54 - f * 22); g.globalAlpha = 1; }
+        const name = (self ? this.myName() : (p.name || "Светляк")) + (self ? " (ты)" : "");
+        const sc = Math.round(self ? this.self.score : num(p.score, 0));
+        g.font = "700 " + (self ? 13 : 12) + "px Manrope, Tahoma, sans-serif";
+        const label = name.length > 22 ? name.slice(0, 21) + "…" : name;
+        const tw = g.measureText(label).width;
+        const w = tw + 16, hh = sc > 0 ? 32 : 21;
+        const bx = p.x - w / 2, by = p.y - 34 - hh;
+        g.globalAlpha = 1;
+        g.fillStyle = "rgba(6,5,22,.88)";
+        g.beginPath();
+        g.moveTo(bx + 7, by);
+        g.arcTo(bx + w, by, bx + w, by + hh, 7);
+        g.arcTo(bx + w, by + hh, bx, by + hh, 7);
+        g.arcTo(bx, by + hh, bx, by, 7);
+        g.arcTo(bx, by, bx + w, by, 7);
+        g.closePath(); g.fill();
+        g.lineWidth = 1.4; g.strokeStyle = self ? "#ffd166" : rgba(col, .85); g.stroke();
+        g.beginPath(); g.moveTo(p.x - 5, by + hh); g.lineTo(p.x + 5, by + hh); g.lineTo(p.x, by + hh + 6); g.closePath();
+        g.fillStyle = "rgba(6,5,22,.88)"; g.fill();
+        g.fillStyle = self ? "#ffd166" : "#f7edd8";
+        g.fillText(label, p.x, by + 15);
+        if (sc > 0) { g.font = "700 10px 'JetBrains Mono', monospace"; g.fillStyle = "#c6ff6b"; g.fillText("★ " + sc, p.x, by + 27); }
+        if (p.emote && p.emote.until > now) {
+          const f = 1 - (p.emote.until - now) / 1500;
+          g.font = Math.round(22 + Math.sin(f * 3.14) * 7) + "px sans-serif";
+          g.globalAlpha = f > .8 ? clamp((1 - f) * 5, 0, 1) : 1;
+          g.fillText(EMOTES[p.emote.k], p.x, by - 8 - f * 20);
+          g.globalAlpha = 1;
+        }
         if (p.bubble && p.bubble.until > now) {
           const txt = p.bubble.text.length > 28 ? p.bubble.text.slice(0, 27) + "…" : p.bubble.text;
           g.font = "600 12px Manrope, sans-serif";
-          const tw = g.measureText(txt).width + 14, bx = p.x - tw / 2, by = p.y - 72;
+          const bw = g.measureText(txt).width + 14, bbx = p.x - bw / 2, bby = by - 28;
           g.globalAlpha = clamp((p.bubble.until - now) / 400, 0, 1);
           g.fillStyle = "rgba(11,10,46,.94)";
-          g.beginPath(); g.moveTo(bx + 7, by); g.arcTo(bx + tw, by, bx + tw, by + 22, 7); g.arcTo(bx + tw, by + 22, bx, by + 22, 7); g.arcTo(bx, by + 22, bx, by, 7); g.arcTo(bx, by, bx + tw, by, 7); g.closePath(); g.fill();
+          g.beginPath(); g.moveTo(bbx + 7, bby); g.arcTo(bbx + bw, bby, bbx + bw, bby + 22, 7); g.arcTo(bbx + bw, bby + 22, bbx, bby + 22, 7); g.arcTo(bbx, bby + 22, bbx, bby, 7); g.arcTo(bbx, bby, bbx + bw, bby, 7); g.closePath(); g.fill();
           g.lineWidth = 1; g.strokeStyle = rgba(col, .5); g.stroke();
-          g.fillStyle = "#f7edd8"; g.fillText(txt, p.x, by + 15); g.globalAlpha = 1;
+          g.fillStyle = "#f7edd8"; g.fillText(txt, p.x, bby + 15); g.globalAlpha = 1;
         }
       };
-      for (const p of this.players.values()) label(p);
-      label(this.self);
       for (const c of cells) {
         if (!c.beacon || !see(c.beacon.x, c.beacon.y, 180)) continue;
         const b = this.beacon(c.beacon.id), cp = this.cap(c);
@@ -847,6 +882,8 @@ const MG = (() => {
         g.font = "700 11px 'JetBrains Mono', monospace"; g.lineWidth = 3; g.strokeStyle = "rgba(5,4,26,.9)";
         g.strokeText(txt, c.beacon.x, c.beacon.y + 30); g.fillStyle = rgba("#3fd8ff", .95); g.fillText(txt, c.beacon.x, c.beacon.y + 30);
       }
+      for (const p of this.players.values()) plate(p, false);
+      plate(this.self, true);
       for (const p of this.pings) { const age = (now - p.t0) / 2400; g.save(); g.translate(p.x, p.y); g.globalAlpha = clamp(1 - age, 0, 1); g.strokeStyle = p.color; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, Math.max(1, (age * 3 % 1) * 64), 0, 6.284); g.stroke(); g.font = "600 11px Manrope, sans-serif"; g.fillStyle = p.color; g.fillText(p.name + " → сюда", 0, -20); g.restore(); g.globalAlpha = 1; }
       for (const f of this.floats) { const age = (now - f.t0) / 1000; g.globalAlpha = clamp(1 - age, 0, 1); g.font = "700 13px 'JetBrains Mono', monospace"; g.lineWidth = 3; g.strokeStyle = "rgba(5,4,26,.9)"; g.strokeText(f.text, f.x, f.y - age * 42); g.fillStyle = f.color; g.fillText(f.text, f.x, f.y - age * 42); g.globalAlpha = 1; }
       g.restore();
@@ -899,65 +936,24 @@ const MG = (() => {
     }
   }
 
-  let game = null, mount = null;
+  let game = null;
+  function start(room) {
+    Snd.init();
+    teardown();
+    const mount = document.getElementById("mg-mount");
+    if (!mount) return;
+    try { game = new Game(mount, room); } catch (e) { fail(e, "Луг не запустился"); }
+  }
+  function teardown() { if (game) { try { game.destroy(); } catch (e) { console.error(e); } game = null; } }
   async function page(room) {
     const main = el("main");
     main.innerHTML = "";
-    const lbBody = h("div", { class: "bx-body" }, [h("div", { class: "empty", text: "Считаем рекорды…" })]);
-    mount = h("div", {});
-    main.append(
-      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Игры", h("span", { class: "r" }, [h("span", { class: "small muted", text: "прогресс в облаке" })])]), h("div", { class: "bx-body" }, [h("div", { class: "game-card" }, [
-        h("div", { class: "gc-art" }, [h("i")]),
-        h("div", {}, [
-          h("h3", { text: "НЕОНОВЫЙ ЛУГ" }),
-          h("p", { text: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь." }),
-          h("div", { class: "gc-btns" }, [
-            h("button", { class: "btn-amber", type: "button", text: "✦ Играть", onclick: () => start(room || CFG.room) }),
-            h("button", { class: "btn-ghost", type: "button", text: "Позвать друга", onclick: pickFriend }),
-            h("button", { class: "btn-ghost", type: "button", text: "Своя комната", onclick: newRoom })
-          ])
-        ])
-      ])])]),
-      mount,
-      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Таблица светочей", h("span", { class: "r" }, [h("button", { class: "link-btn", type: "button", text: "обновить", onclick: () => loadLb(lbBody) })])]), lbBody])
-    );
-    loadLb(lbBody);
+    const mount = h("div", { id: "mg-mount" });
+    main.append(h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Неоновый луг"]), h("div", { class: "bx-body" }, [h("div", { class: "gm-hero meadow" }, [
+      h("div", { class: "gm-art meadow" }, [h("i")]),
+      h("div", {}, [h("h3", { text: "НЕОНОВЫЙ ЛУГ" }), h("p", { text: "Бесконечный ночной луг. Собирай искры, зажигай маяки, качай апгрейды." }), h("div", { class: "gc-btns" }, [h("button", { class: "btn-amber", type: "button", text: "✦ Играть", onclick: () => start(room || CFG.room) })])])
+    ])])]), mount);
     if (room) start(room);
-  }
-  async function loadLb(body) {
-    try {
-      const rows = await api.scores();
-      body.innerHTML = "";
-      if (!rows.length) { body.append(h("div", { class: "empty", text: "Рекордов пока нет — зажги первый маяк." })); return; }
-      const tbl = h("table", { class: "lb" }, [h("tr", {}, [h("th", { text: "#" }), h("th", { text: "Светляк" }), h("th", { text: "Сияние" }), h("th", { text: "Ночь" }), h("th", { text: "Искр" })])]);
-      rows.forEach((r, i) => tbl.append(h("tr", { class: r.user_id === ME.id ? "me" : "" }, [
-        h("td", { text: String(i + 1) }),
-        h("td", {}, [h("a", { class: "pl", href: "#/user/" + r.user_id }, [h("img", { src: avatar(r.p, 26), alt: "" }), fullName(r.p)])]),
-        h("td", { text: "★ " + r.score }), h("td", { text: String(r.night) }), h("td", { text: String(r.sparks) })
-      ])));
-      body.append(tbl);
-    } catch (e) { body.innerHTML = ""; body.append(h("div", { class: "empty", text: dbErr(e) })); }
-  }
-  function start(room) { Snd.init(); teardown(); if (!mount) return; try { game = new Game(mount, room); mount.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { fail(e, "Луг не запустился"); } }
-  function teardown() { if (game) { try { game.destroy(); } catch (e) { console.error(e); } game = null; } }
-  function newRoom() {
-    const inp = h("input", { value: "луг-" + Math.random().toString(36).slice(2, 6), maxlength: "24" });
-    modal("Своя комната", h("div", {}, [h("p", { class: "muted small", style: { marginBottom: "8px" }, text: "Друзья попадут в тот же луг, если введут такое же имя комнаты." }), inp]), close => [
-      h("button", { class: "btn", type: "button", text: "Отмена", onclick: close }),
-      h("button", { class: "btn pri", type: "button", text: "Создать луг", onclick: () => { const v = inp.value.trim().replace(/[^\wа-яА-Я-]/g, "").slice(0, 24) || CFG.room; close(); App.go("#/games?room=" + encodeURIComponent(v)); } })
-    ]);
-    setTimeout(() => inp.focus(), 30);
-  }
-  async function pickFriend() {
-    try {
-      const rows = (await api.friendRows()).filter(r => r.status === "accepted");
-      if (!rows.length) { toast("Сначала добавь друзей", "warn"); App.go("#/friends"); return; }
-      modal("Кого позвать на луг?", h("div", {}, rows.map(r => h("div", { class: "fr-row" }, [
-        h("img", { class: "ava", src: avatar(r.other, 50), alt: "" }),
-        h("div", { class: "fb" }, [h("a", { href: "#/user/" + r.other.id, style: { fontWeight: "bold" }, text: fullName(r.other) }), h("div", { class: "small muted", text: ONLINE.has(r.other.id) ? "в сети" : "не в сети" })]),
-        h("div", { class: "fa" }, [h("button", { class: "btn pri sm", type: "button", text: "Позвать", onclick: () => { const m = el("modal"); if (m) m.hidden = true; Chat.invite(r.other.id); } })])
-      ]))));
-    } catch (e) { fail(e, "Не удалось загрузить друзей"); }
   }
   return { page, teardown, start };
 })();

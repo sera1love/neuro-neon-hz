@@ -732,3 +732,12 @@ body.night .bm-dr-t{color:#dfe6ef}
   .bm-list.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   .top-links a[href="#/bookmarks"]{display:none}
 }
+.pl-trow{display:flex;align-items:center;gap:6px;min-width:0}
+.pl-trow .pl-t{flex:1;min-width:0}
+.pl-badge{flex:none;font:700 8.5px var(--mono);letter-spacing:.06em;padding:2px 6px;border-radius:3px;text-transform:uppercase}
+.pl-badge.gen{background:rgba(255,183,3,.22);color:#ffd166;border:1px solid rgba(255,183,3,.5)}
+.pl-badge.file{background:rgba(255,79,216,.22);color:#ff8ae8;border:1px solid rgba(255,79,216,.5)}
+.mu-tag.file{background:linear-gradient(140deg,#3a1140,#5c1338);color:#ff8ae8;border:1px solid rgba(255,79,216,.4)}
+.up-bar{height:9px;border-radius:5px;background:var(--vk-h);border:1px solid var(--line);overflow:hidden;margin-top:10px}
+.up-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--vk-l),var(--acid));transition:width .2s ease}
+@media (max-width:820px){.pl-badge{display:none}}

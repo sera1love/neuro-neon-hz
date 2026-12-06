@@ -9,8 +9,7 @@ const Slither = (() => {
   const Snd = {
     ctx: null, gain: null, muted: Store.get("lug-mute", "0") === "1",
     init() { if (this.ctx) { try { this.ctx.resume(); } catch (e) {} return; } try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; this.ctx = new A(); this.gain = this.ctx.createGain(); this.gain.gain.value = this.muted ? 0 : .45; this.gain.connect(this.ctx.destination); } catch (e) { this.ctx = null; } },
-    mute(m) { this.muted = m; Store.set("lug-mute", m ? "1" : "0"); try { if (this.gain) this.gain.gain.setTargetAtTime(m ? 0 : .45, this.ctx.currentTime, .04); } catch (e) {} },
-    t(f, d, v, type, slide) { if (!this.ctx || this.muted) return; try { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t0 + d); const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(g); g.connect(this.gain); o.start(t0); o.stop(t0 + d + .02); } catch (e) {} },
+    t(f, d, v, type, slide) { if (!this.ctx || this.muted || Store.get("lug-mute", "0") === "1") return; try { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t0 + d); const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(g); g.connect(this.gain); o.start(t0); o.stop(t0 + d + .02); } catch (e) {} },
     eat() { this.t([660, 784, 880, 1046][Math.floor(Math.random() * 4)], .1, .05); },
     boost() { this.t(140, .12, .04, "sawtooth", 240); },
     die() { [440, 330, 220, 140].forEach((f, i) => setTimeout(() => this.t(f, .5, .1, "triangle"), i * 90)); },
@@ -21,27 +20,37 @@ const Slither = (() => {
 
   class Snake {
     constructor(x, y, color, name, bot) {
-      this.x = x; this.y = y; this.a = Math.random() * 6.283; this.ta = this.a;
+      this.x = num(x, 0); this.y = num(y, 0);
+      this.a = Math.random() * 6.283; this.ta = this.a;
       this.len = 24; this.color = color; this.name = name; this.bot = !!bot;
-      this.path = []; for (let i = 0; i < 90; i++) this.path.push({ x: x - Math.cos(this.a) * i * SEG, y: y - Math.sin(this.a) * i * SEG });
+      this.path = [];
+      for (let i = 0; i < 96; i++) this.path.push({ x: this.x - Math.cos(this.a) * i * SEG, y: this.y - Math.sin(this.a) * i * SEG });
       this.alive = true; this.boost = false; this.acc = 0; this.score = 24; this.kills = 0; this.respawnAt = 0; this.wander = 0;
+      this.tx = this.x; this.ty = this.y;
     }
-    radius() { return 6 + Math.min(9, this.len / 90); }
-    segs() { const out = []; for (let i = 0; i < this.len; i++) { const p = this.path[i * SPACING]; if (p) out.push(p); } return out; }
+    radius() { return 6 + Math.min(9, Math.max(10, this.len) / 90); }
+    segs() {
+      const out = [];
+      if (!this.path.length) return out;
+      for (let i = 0; i < this.len; i++) { const p = this.path[i * SPACING]; if (p) out.push(p); }
+      return out;
+    }
     move(dt, speed) {
+      if (!isFinite(this.x) || !isFinite(this.y)) { this.x = 0; this.y = 0; }
       const d = angDiff(this.a, this.ta);
       const turn = 3.4 * dt;
       this.a += clamp(d, -turn, turn);
-      const v = speed * (this.boost && this.len > 20 ? 1.85 : 1);
+      const v = speed * (this.boost && this.len > 22 ? 1.85 : 1);
       this.x += Math.cos(this.a) * v * dt;
       this.y += Math.sin(this.a) * v * dt;
       const dd = Math.hypot(this.x, this.y);
       if (dd > R - 20) { const k = (R - 20) / dd; this.x *= k; this.y *= k; this.ta = Math.atan2(-this.y, -this.x); this.a = this.ta; }
       this.acc += v * dt;
-      while (this.acc >= SEG) { this.acc -= SEG; this.path.unshift({ x: this.x, y: this.y }); }
+      let guard = 0;
+      while (this.acc >= SEG && guard++ < 40) { this.acc -= SEG; this.path.unshift({ x: this.x, y: this.y }); }
       const need = this.len * SPACING + 6;
       if (this.path.length > need) this.path.length = need;
-      if (this.boost && this.len > 20) { this.len -= 9 * dt; this.score = Math.max(this.score, Math.floor(this.len)); }
+      if (this.boost && this.len > 22) { this.len = Math.max(12, this.len - 9 * dt); this.score = Math.max(this.score, Math.floor(this.len)); }
     }
   }
 
@@ -50,9 +59,9 @@ const Slither = (() => {
       this.host = host; this.room = String(room || "slither").slice(0, 40);
       this.seed = seedOf(this.room);
       this.tab = ME.id.slice(0, 8) + "-" + Math.random().toString(36).slice(2, 7);
-      this.rng = rngOf(this.seed);
+      const rng = rngOf(this.seed);
       this.food = []; this.eaten = new Map();
-      for (let i = 0; i < FOOD; i++) { const a = this.rng() * 6.283, r = Math.sqrt(this.rng()) * (R - 60); this.food.push({ id: i, x: Math.cos(a) * r, y: Math.sin(a) * r, c: COLORS[Math.floor(this.rng() * COLORS.length)], v: 1 + Math.floor(this.rng() * 3) }); }
+      for (let i = 0; i < FOOD; i++) { const a = rng() * 6.283, r = Math.sqrt(rng()) * (R - 60); this.food.push({ id: i, x: Math.cos(a) * r, y: Math.sin(a) * r, c: COLORS[Math.floor(rng() * COLORS.length)], v: 1 + Math.floor(rng() * 3) }); }
       this.me = new Snake(0, 0, ME.color || COLORS[0], fullName(ME), false);
       this.bots = []; this.remotes = new Map(); this.parts = []; this.hostTab = this.tab; this.roster = [];
       for (let i = 0; i < 7; i++) this.bots.push(this.newBot(i));
@@ -74,13 +83,13 @@ const Slither = (() => {
     build() {
       const d = this.d = {};
       d.len = h("b", { text: "24" }); d.kills = h("b", { text: "0" }); d.rank = h("b", { text: "1" });
-      d.sound = h("button", { class: "sl-btn", type: "button", text: Snd.muted ? "🔇 звук" : "🔊 звук" });
-      d.pause = h("button", { class: "sl-btn", type: "button", text: "⏸ пауза" });
+      d.sound = h("button", { class: "sl-btn", type: "button", text: "звук" });
+      d.pause = h("button", { class: "sl-btn", type: "button", text: "пауза" });
       d.exit = h("button", { class: "sl-btn", type: "button", text: "выйти" });
       d.cv = h("canvas", { class: "sl-cv" });
       d.hint = h("div", { class: "sl-hint", text: "Веди мышью · Shift — ускорение" });
       d.ov = h("div", { class: "sl-ov" }); d.ov.hidden = true;
-      d.boost = h("button", { type: "button", text: "BOOST" });
+      d.boost = h("button", { type: "button", text: "GAZ" });
       d.stage = h("div", { class: "sl-stage" }, [d.cv, d.hint, h("div", { class: "sl-hud" }, [
         h("div", { class: "sl-meter" }, ["длина ", d.len]),
         h("div", { class: "sl-meter" }, ["жертв ", d.kills]),
@@ -89,12 +98,12 @@ const Slither = (() => {
       d.mini = h("canvas", { class: "sl-mini" });
       d.board = h("ul", { class: "sl-board" });
       d.root = h("div", { class: "sl" }, [
-        h("div", { class: "sl-top" }, [h("span", { class: "sl-title", text: "СЛИЗАРИО" }), h("span", { class: "sl-chip" }, ["арена ", h("b", { text: String(FOOD) }), " искр"]), d.sound, h("span", { class: "r" }, [d.pause, d.exit])]),
+        h("div", { class: "sl-top" }, [h("span", { class: "sl-title", text: "СЛИЗАРИО" }), h("span", { class: "sl-chip" }, ["искр на арене ", h("b", { text: String(FOOD) })]), h("span", { class: "r" }, [d.sound, d.pause, d.exit])]),
         h("div", { class: "sl-wrap" }, [d.stage, h("div", { class: "sl-side" }, [
           h("div", { class: "sl-sec" }, [h("h4", {}, ["КАРТА"]), d.mini]),
           h("div", { class: "sl-sec" }, [h("h4", {}, ["ЛИДЕРЫ АРЕНЫ"]), d.board])
         ])]),
-        h("div", { class: "sl-keys", html: "<b>Мышь</b> или <b>WASD</b> — поворот · <b>Shift / Space</b> — ускорение за длину · <b>Esc</b> — пауза · <b>колесо</b> — зум. Врезался головой в чужое тело — рассыпался искрами." })
+        h("div", { class: "sl-keys", text: "Мышь или WASD — поворот · Shift / пробел / кнопка GAZ — ускорение за длину · Esc — пауза · колесо — зум. Головой в чужое тело — рассыпаешься искрами." })
       ]);
       this.host.innerHTML = "";
       this.host.append(d.root);
@@ -106,9 +115,11 @@ const Slither = (() => {
       this.kd = e => {
         const tag = (e.target && e.target.tagName || "").toLowerCase();
         if (tag === "input" || tag === "textarea") return;
+        if (!this.running) return;
         const k = String(e.key || "").toLowerCase();
         if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
         if (k === "escape") { this.togglePause(); return; }
+        if (this.paused) return;
         this.keys.add(k);
         if (k === "shift" || k === " ") this.me.boost = true;
       };
@@ -124,6 +135,7 @@ const Slither = (() => {
       d.cv.addEventListener("pointermove", e => { const r = d.cv.getBoundingClientRect(); this.pointer.x = e.clientX - r.left; this.pointer.y = e.clientY - r.top; this.pointer.on = true; });
       d.cv.addEventListener("pointerdown", e => {
         Snd.init();
+        if (this.paused) return;
         const r = d.cv.getBoundingClientRect();
         this.pointer.x = e.clientX - r.left; this.pointer.y = e.clientY - r.top; this.pointer.on = true;
         if (e.pointerType === "touch") { this.joy = { on: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 }; try { d.cv.setPointerCapture(e.pointerId); } catch (x) {} }
@@ -136,7 +148,7 @@ const Slither = (() => {
       d.cv.addEventListener("contextmenu", e => e.preventDefault());
       d.boost.addEventListener("pointerdown", e => { e.preventDefault(); Snd.init(); this.me.boost = true; });
       ["pointerup", "pointerleave", "pointercancel"].forEach(ev => d.boost.addEventListener(ev, () => { this.me.boost = false; }));
-      d.sound.addEventListener("click", () => { Snd.init(); Snd.mute(!Snd.muted); d.sound.textContent = Snd.muted ? "🔇 звук" : "🔊 звук"; d.sound.classList.toggle("on", !Snd.muted); });
+      d.sound.addEventListener("click", () => { Snd.init(); Snd.muted = !Snd.muted; Store.set("lug-mute", Snd.muted ? "1" : "0"); d.sound.textContent = Snd.muted ? "звук выкл" : "звук"; d.sound.classList.toggle("on", !Snd.muted); });
       d.pause.addEventListener("click", () => this.togglePause());
       d.exit.addEventListener("click", () => App.go("#/games"));
       this.ro = new ResizeObserver(() => this.resize());
@@ -157,8 +169,8 @@ const Slither = (() => {
     net() {
       try {
         this.ch = SB.channel("lug-slither:" + this.room, { config: { broadcast: { self: true }, presence: { key: this.tab } } });
-        this.ch.on("broadcast", { event: "m" }, ({ payload }) => { if (payload && payload.from) this.onMsg(String(payload.from), payload); });
-        this.ch.on("presence", { event: "sync" }, () => this.syncRoster());
+        this.ch.on("broadcast", { event: "m" }, ({ payload }) => { if (payload && payload.from) { try { this.onMsg(String(payload.from), payload); } catch (e) {} } });
+        this.ch.on("presence", { event: "sync" }, () => { try { this.syncRoster(); } catch (e) {} });
         this.ch.subscribe(async s => { if (s !== "SUBSCRIBED" || !this.running) return; try { await this.ch.track({ id: this.tab, name: fullName(ME), color: ME.color || COLORS[0], at: Date.now() }); } catch (e) {} this.syncRoster(); });
       } catch (e) { this.ch = null; }
     }
@@ -169,68 +181,85 @@ const Slither = (() => {
       let st = {};
       try { st = this.ch.presenceState() || {}; } catch (e) { return; }
       const arr = [];
-      for (const k in st) { const m = Array.isArray(st[k]) ? st[k][0] : null; if (m && m.id) arr.push({ id: String(m.id), name: String(m.name || "Змейка"), color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : COLORS[0], at: num(m.at, 0) }); }
+      for (const k in st) { const m = Array.isArray(st[k]) ? st[k][0] : null; if (m && m.id) arr.push({ id: String(m.id), name: String(m.name || "Змейка"), color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : COLORS[1], at: num(m.at, 0) }); }
       arr.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
       this.roster = arr;
       this.hostTab = arr.length ? arr[0].id : this.tab;
       const ids = new Set(arr.map(p => p.id));
-      for (const id of this.remotes.keys()) if (!ids.has(id)) this.remotes.delete(id);
+      for (const id of [...this.remotes.keys()]) if (!ids.has(id)) this.remotes.delete(id);
     }
     onMsg(from, m) {
       if (!this.running || !m || from === this.tab) return;
       if (m.t === "mv") {
         let s = this.remotes.get(from);
         const meta = this.roster.find(r => r.id === from) || { name: "Змейка", color: COLORS[1] };
-        if (!s) { s = new Snake(num(m.x, 0), num(m.y, 0), meta.color, meta.name, false); s.id = from; this.remotes.set(from, s); }
+        if (!s) { if (this.remotes.size > 40) return; s = new Snake(num(m.x, 0), num(m.y, 0), meta.color, meta.name, false); s.id = from; this.remotes.set(from, s); }
         s.tx = num(m.x, s.x); s.ty = num(m.y, s.y); s.ta = num(m.a, s.a);
         s.len = clamp(int(m.l, 24), 10, 4000); s.boost = !!m.b; s.alive = !m.d;
         s.name = meta.name; s.color = meta.color;
       } else if (m.t === "eat") {
         this.eaten.set(int(m.id, -1), Date.now() + 9000);
       } else if (m.t === "bots" && !this.isHost()) {
-        (m.b || []).forEach(r => {
+        (Array.isArray(m.b) ? m.b : []).forEach(r => {
           let b = this.bots.find(x => x.id === r.id);
-          if (!b) { b = new Snake(r.x, r.y, r.c, r.n, true); b.id = r.id; this.bots.push(b); }
-          b.tx = r.x; b.ty = r.y; b.ta = r.a; b.len = clamp(int(r.l, 24), 10, 4000); b.alive = !!r.al;
+          if (!b) { if (this.bots.length > 12) return; b = new Snake(num(r.x, 0), num(r.y, 0), r.c || COLORS[2], r.n || "Бот", true); b.id = String(r.id); this.bots.push(b); }
+          b.tx = num(r.x, b.x); b.ty = num(r.y, b.y); b.ta = num(r.a, b.a);
+          b.len = clamp(int(r.l, 24), 10, 4000); b.alive = !!r.al;
         });
       } else if (m.t === "die") {
         const s = this.remotes.get(from);
-        if (s) { s.alive = false; this.burst(s.x, s.y, s.color, 26); }
+        if (s && s.alive) { s.alive = false; this.burst(s.x, s.y, s.color, 26); }
       }
     }
-    burst(x, y, c, n) { for (let i = 0; i < n && this.parts.length < 400; i++) { const a = Math.random() * 6.283, v = 40 + Math.random() * 180; this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .5 + Math.random() * .5, age: 0, r: 1.5 + Math.random() * 3, c }); } }
-    others() { return [...this.bots.filter(b => b.alive), ...[...this.remotes.values()].filter(s => s.alive)]; }
+    burst(x, y, c, n) { if (!isFinite(x) || !isFinite(y)) return; for (let i = 0; i < n && this.parts.length < 400; i++) { const a = Math.random() * 6.283, v = 40 + Math.random() * 180; this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .5 + Math.random() * .5, age: 0, r: 1.5 + Math.random() * 3, c }); } }
+    others() {
+      const out = [];
+      for (const b of this.bots) if (b.alive) out.push(b);
+      for (const s of this.remotes.values()) if (s.alive) out.push(s);
+      return out;
+    }
     hit(s) {
+      if (!s || !s.alive) return null;
       const r = s.radius();
       for (const o of this.others()) {
-        if (o === s) continue;
-        const segs = o.segs();
-        for (let i = 2; i < segs.length; i += 2) {
-          const p = segs[i];
+        if (o === s || !o.path || o.path.length < 8) continue;
+        const or2 = o.radius() * .8 + r;
+        const lim = or2 * or2;
+        for (let i = 6; i < o.path.length; i += 6) {
+          const p = o.path[i];
           const dx = p.x - s.x, dy = p.y - s.y;
-          if (dx * dx + dy * dy < (r + o.radius() * .8) ** 2) return o;
+          if (dx * dx + dy * dy < lim) return o;
         }
       }
       return null;
     }
     eatAt(s) {
-      const r = s.radius() + 12;
+      if (!s || !s.alive) return;
+      const r = s.radius() + 12, r2 = r * r;
+      const now = Date.now();
       for (const f of this.food) {
         const u = this.eaten.get(f.id);
-        if (u && u > Date.now()) continue;
+        if (u && u > now) continue;
         const dx = f.x - s.x, dy = f.y - s.y;
-        if (dx * dx + dy * dy < r * r) {
-          this.eaten.set(f.id, Date.now() + 9000);
-          s.len += f.v * 2.2;
+        if (dx * dx + dy * dy < r2) {
+          this.eaten.set(f.id, now + 9000);
+          s.len = Math.min(4000, s.len + f.v * 2.2);
           s.score = Math.max(s.score, Math.floor(s.len));
           if (s === this.me) { Snd.eat(); this.send({ t: "eat", id: f.id }); this.burst(f.x, f.y, f.c, 4); }
         }
       }
     }
     die(s, killer) {
+      if (!s || !s.alive) return;
       s.alive = false;
       this.burst(s.x, s.y, s.color, 34);
-      for (let i = 0; i < s.len; i += 4) { const p = s.path[i * SPACING]; if (!p) continue; const f = this.food.find(x => (this.eaten.get(x.id) || 0) < Date.now()); if (f) { f.x = p.x; f.y = p.y; f.v = 3; this.eaten.set(f.id, Date.now() + 12000); } }
+      const now = Date.now();
+      for (let i = 0; i < s.len; i += 6) {
+        const p = s.path[i * SPACING];
+        if (!p) continue;
+        const f = this.food.find(x => (this.eaten.get(x.id) || 0) < now);
+        if (f) { f.x = p.x; f.y = p.y; f.v = 3; this.eaten.set(f.id, now + 12000); }
+      }
       if (s === this.me) {
         this.dead = true; Snd.die();
         this.best = Math.max(this.best, Math.floor(s.score));
@@ -240,8 +269,8 @@ const Slither = (() => {
           h("button", { class: "sl-btn-amber", type: "button", text: "Возродиться", onclick: () => this.respawn() }),
           h("button", { class: "sl-btn-ghost", type: "button", text: "Выйти в игры", onclick: () => App.go("#/games") })
         ]);
-      } else if (s.bot) { s.respawnAt = Date.now() + 3000; }
-      if (killer === this.me) { this.me.kills++; Snd.kill(); this.me.len += 12; }
+      } else if (s.bot) s.respawnAt = now + 3000;
+      if (killer === this.me) { this.me.kills++; Snd.kill(); this.me.len = Math.min(4000, this.me.len + 12); }
     }
     respawn() {
       const a = Math.random() * 6.283, r = Math.random() * 700;
@@ -261,9 +290,11 @@ const Slither = (() => {
     togglePause() {
       if (this.dead) return;
       this.paused = !this.paused;
-      this.d.pause.textContent = this.paused ? "▶ продолжить" : "⏸ пауза";
-      if (this.paused) this.overlay("ПАУЗА", "Арена подождёт. Рекорд уже записан.", [h("button", { class: "sl-btn-amber", type: "button", text: "Продолжить", onclick: () => this.togglePause() }), h("button", { class: "sl-btn-ghost", type: "button", text: "Выйти в игры", onclick: () => App.go("#/games") })]);
-      else this.d.ov.hidden = true;
+      this.d.pause.textContent = this.paused ? "продолжить" : "пауза";
+      if (this.paused) {
+        this.keys.clear(); this.me.boost = false;
+        this.overlay("ПАУЗА", "Арена подождёт. Рекорд уже записан.", [h("button", { class: "sl-btn-amber", type: "button", text: "Продолжить", onclick: () => this.togglePause() }), h("button", { class: "sl-btn-ghost", type: "button", text: "Выйти в игры", onclick: () => App.go("#/games") })]);
+      } else this.d.ov.hidden = true;
     }
     loop(now) {
       if (!this.running) return;
@@ -276,19 +307,17 @@ const Slither = (() => {
     err(w, e) { const n = Date.now(); if (n - this.errAt < 12000) return; this.errAt = n; console.error("[slither]", w, e); }
     update(dt) {
       const me = this.me;
-      if (!this.dead) {
-        let ta = me.ta;
-        const k = this.keys;
+      if (!this.dead && me.alive) {
         let dx = 0, dy = 0;
-        if (k.has("w") || k.has("arrowup")) dy -= 1;
-        if (k.has("s") || k.has("arrowdown")) dy += 1;
-        if (k.has("a") || k.has("arrowleft")) dx -= 1;
-        if (k.has("d") || k.has("arrowright")) dx += 1;
+        const k = this.keys;
+        if (k.has("w") || k.has("arrowup") || k.has("ц")) dy -= 1;
+        if (k.has("s") || k.has("arrowdown") || k.has("ы")) dy += 1;
+        if (k.has("a") || k.has("arrowleft") || k.has("ф")) dx -= 1;
+        if (k.has("d") || k.has("arrowright") || k.has("в")) dx += 1;
         if (this.joy.on) { dx = this.joy.dx; dy = this.joy.dy; }
-        if (dx || dy) ta = Math.atan2(dy, dx);
-        else if (this.pointer.on) ta = Math.atan2(this.pointer.y - this.h / 2, this.pointer.x - this.w / 2);
-        me.ta = ta;
-        if (me.boost && me.len > 20 && Math.random() < dt * 14) Snd.boost();
+        if (dx || dy) me.ta = Math.atan2(dy, dx);
+        else if (this.pointer.on) me.ta = Math.atan2(this.pointer.y - this.h / 2, this.pointer.x - this.w / 2);
+        if (me.boost && me.len > 22 && Math.random() < dt * 14) Snd.boost();
         me.move(dt, 190);
         this.eatAt(me);
         const killer = this.hit(me);
@@ -297,10 +326,12 @@ const Slither = (() => {
       }
       for (const s of this.remotes.values()) {
         if (!s.alive) continue;
-        if (isFinite(s.tx)) { s.x += (s.tx - s.x) * clamp(dt * 12, 0, 1); s.y += (s.ty - s.y) * clamp(dt * 12, 0, 1); }
+        s.x += (s.tx - s.x) * clamp(dt * 12, 0, 1);
+        s.y += (s.ty - s.y) * clamp(dt * 12, 0, 1);
         s.a += angDiff(s.a, s.ta) * clamp(dt * 10, 0, 1);
         s.acc += 190 * dt;
-        while (s.acc >= SEG) { s.acc -= SEG; s.path.unshift({ x: s.x, y: s.y }); }
+        let g2 = 0;
+        while (s.acc >= SEG && g2++ < 40) { s.acc -= SEG; s.path.unshift({ x: s.x, y: s.y }); }
         const need = s.len * SPACING + 6;
         if (s.path.length > need) s.path.length = need;
       }
@@ -312,8 +343,9 @@ const Slither = (() => {
           if (b.wander <= 0) {
             b.wander = .6 + Math.random() * 1.2;
             let best = null, bd = 1e9;
-            for (const f of this.food) { if ((this.eaten.get(f.id) || 0) > Date.now()) continue; const d2 = (f.x - b.x) ** 2 + (f.y - b.y) ** 2; if (d2 < bd) { bd = d2; best = f; } }
-            if (best && bd < 700 * 700) b.ta = Math.atan2(best.y - b.y, best.x - b.x);
+            const now = Date.now();
+            for (const f of this.food) { if ((this.eaten.get(f.id) || 0) > now) continue; const d2 = (f.x - b.x) ** 2 + (f.y - b.y) ** 2; if (d2 < bd) { bd = d2; best = f; } }
+            if (best && bd < 490000) b.ta = Math.atan2(best.y - b.y, best.x - b.x);
             else b.ta = Math.atan2(-b.y, -b.x) + (Math.random() - .5);
             b.boost = Math.random() < .12 && b.len > 40;
           }
@@ -327,12 +359,13 @@ const Slither = (() => {
         if (this.aBot > .14) { this.aBot = 0; this.send({ t: "bots", b: this.bots.map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y), a: +b.a.toFixed(2), l: Math.floor(b.len), c: b.color, n: b.name, al: b.alive ? 1 : 0 })) }); }
       } else {
         for (const b of this.bots) {
-          if (!b.alive || !isFinite(b.tx)) continue;
+          if (!b.alive) continue;
           b.x += (b.tx - b.x) * clamp(dt * 10, 0, 1);
           b.y += (b.ty - b.y) * clamp(dt * 10, 0, 1);
           b.a += angDiff(b.a, b.ta) * clamp(dt * 8, 0, 1);
           b.acc += 150 * dt;
-          while (b.acc >= SEG) { b.acc -= SEG; b.path.unshift({ x: b.x, y: b.y }); }
+          let g3 = 0;
+          while (b.acc >= SEG && g3++ < 40) { b.acc -= SEG; b.path.unshift({ x: b.x, y: b.y }); }
           const need = b.len * SPACING + 6;
           if (b.path.length > need) b.path.length = need;
         }
@@ -357,7 +390,7 @@ const Slither = (() => {
       this.d.kills.textContent = String(this.me.kills);
       this.d.rank.textContent = String(rank > 0 ? rank : 1);
       this.d.board.innerHTML = "";
-      all.slice(0, 9).forEach(s => this.d.board.append(h("li", { class: s === this.me ? "me" : "" }, [h("i", { style: { "--c": s.color } }), h("span", { class: "n", text: (s.bot ? "🤖 " : "") + s.name }), h("span", { class: "v", text: String(Math.floor(s.len)) })])));
+      all.slice(0, 9).forEach(s => this.d.board.append(h("li", { class: s === this.me ? "me" : "" }, [h("i", { style: { "--c": s.color } }), h("span", { class: "n", text: (s.bot ? "[бот] " : "") + s.name }), h("span", { class: "v", text: String(Math.floor(s.len)) })])));
       this.d.hint.textContent = this.dead ? "Ты рассыпался — кликни по арене" : this.me.boost ? "Ускорение тратит длину" : "Веди мышью · Shift — ускорение";
     }
     render() {
@@ -376,8 +409,6 @@ const Slither = (() => {
       for (let y = Math.floor(y1 / step) * step; y < y2; y += step) { g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); }
       g.strokeStyle = "rgba(255,84,112,.5)"; g.lineWidth = 6;
       g.beginPath(); g.arc(0, 0, R, 0, 6.284); g.stroke();
-      g.strokeStyle = "rgba(255,84,112,.12)"; g.lineWidth = 26;
-      g.beginPath(); g.arc(0, 0, R + 14, 0, 6.284); g.stroke();
       const now = Date.now();
       g.globalCompositeOperation = "lighter";
       for (const f of this.food) {
@@ -392,21 +423,21 @@ const Slither = (() => {
       }
       g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
       const drawSnake = s => {
-        if (!s.alive) return;
-        const segs = s.segs(), r = s.radius();
+        if (!s || !s.alive || !s.path || !s.path.length) return;
+        const segs = s.segs();
         if (!segs.length) return;
+        const r = s.radius();
         g.globalCompositeOperation = "lighter";
-        g.globalAlpha = .16;
+        g.globalAlpha = .14;
         g.fillStyle = s.color;
-        for (let i = segs.length - 1; i >= 0; i -= 3) { const p = segs[i]; if (p.x < x1 - 40 || p.x > x2 + 40 || p.y < y1 - 40 || p.y > y2 + 40) continue; g.beginPath(); g.arc(p.x, p.y, r * 2.1, 0, 6.284); g.fill(); }
+        for (let i = segs.length - 1; i >= 0; i -= 3) { const p = segs[i]; if (p.x < x1 - 60 || p.x > x2 + 60 || p.y < y1 - 60 || p.y > y2 + 60) continue; g.beginPath(); g.arc(p.x, p.y, r * 2, 0, 6.284); g.fill(); }
         g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
         for (let i = segs.length - 1; i >= 0; i--) {
           const p = segs[i];
-          if (p.x < x1 - 40 || p.x > x2 + 40 || p.y < y1 - 40 || p.y > y2 + 40) continue;
-          const t = 1 - i / Math.max(1, segs.length);
+          if (p.x < x1 - 60 || p.x > x2 + 60 || p.y < y1 - 60 || p.y > y2 + 60) continue;
+          const t2 = 1 - i / Math.max(1, segs.length);
           g.fillStyle = i % 6 < 3 ? s.color : "rgba(255,255,255,.16)";
-          g.beginPath(); g.arc(p.x, p.y, r * (.62 + t * .38), 0, 6.284); g.fill();
-          if (i % 6 < 3) { g.strokeStyle = "rgba(2,9,15,.55)"; g.lineWidth = 1.2; g.stroke(); }
+          g.beginPath(); g.arc(p.x, p.y, r * (.62 + t2 * .38), 0, 6.284); g.fill();
         }
         g.fillStyle = s.color;
         g.beginPath(); g.arc(s.x, s.y, r * 1.12, 0, 6.284); g.fill();
@@ -426,15 +457,15 @@ const Slither = (() => {
       g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
       g.textAlign = "center";
       const plate = (s, self) => {
-        if (!s.alive) return;
+        if (!s || !s.alive) return;
         if (s.x < x1 - 60 || s.x > x2 + 60 || s.y < y1 - 60 || s.y > y2 + 60) return;
-        const label = (s.bot ? "🤖 " : "") + s.name;
-        g.font = "700 " + (self ? 13 : 12) + "px Manrope, sans-serif";
+        const label = (s.bot ? "[бот] " : "") + s.name;
+        g.font = "700 " + (self ? 13 : 12) + "px Tahoma, sans-serif";
         const w = g.measureText(label).width + 14, r = s.radius();
         const bx = s.x - w / 2, by = s.y - r - 26;
-        g.fillStyle = "rgba(2,9,15,.82)";
-        g.beginPath(); g.moveTo(bx + 6, by); g.arcTo(bx + w, by, bx + w, by + 19, 6); g.arcTo(bx + w, by + 19, bx, by + 19, 6); g.arcTo(bx, by + 19, bx, by, 6); g.arcTo(bx, by, bx + w, by, 6); g.closePath(); g.fill();
-        g.strokeStyle = self ? "#ffd166" : s.color; g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = "rgba(2,9,15,.8)";
+        g.fillRect(bx, by, w, 19);
+        g.strokeStyle = self ? "#ffd166" : s.color; g.lineWidth = 1.2; g.strokeRect(bx, by, w, 19);
         g.fillStyle = self ? "#ffd166" : "#dff7ee";
         g.fillText(label, s.x, by + 14);
       };

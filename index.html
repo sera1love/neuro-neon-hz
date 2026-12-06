@@ -18,12 +18,12 @@
   <div class="auth-body wrap">
     <div class="auth-promo">
       <h1>ЛУГ помогает тебе <em>оставаться на связи</em> со своими светляками.</h1>
-      <p>Стена, сообщения, друзья, фотографии, группы и ночной луг с маяками — всё как в старой доброй сети, только со входом через Google.</p>
+      <p>Стена, сообщения, друзья, фотографии, свои группы и три игры — ночной луг, бутылочка и слизарио. Всё как в старой доброй сети, только со входом через Google.</p>
       <ul class="promo-list">
         <li><b>Сообщения</b> живые, с индикатором «печатает…»</li>
-        <li><b>Стена и новости</b> с лайками и комментариями</li>
-        <li><b>Фотографии</b> загружаются прямо с телефона</li>
-        <li><b>Игры</b> — «Неоновый луг» вместе с друзьями</li>
+        <li><b>Группы</b> можно создавать свои, со стеной и участниками</li>
+        <li><b>Бутылочка</b> — правда или задание, прямо в браузере</li>
+        <li><b>Слизарио</b> — неоновая арена, расти и не врезайся</li>
       </ul>
       <div class="promo-fire" id="promoFire"></div>
     </div>
@@ -58,7 +58,7 @@
         </div>
         <div class="setup" id="setup" hidden>
           <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ (Project Settings → API), выполни <b>supabase/schema.sql</b> в SQL Editor и включи провайдеров в Authentication → Providers.</p>
+          <p>Вставь URL и anon-ключ (Project Settings → API), выполни <b>supabase/schema.sql</b> и <b>supabase/update.sql</b> в SQL Editor, включи провайдеров в Authentication → Providers.</p>
           <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
           <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
           <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
@@ -83,7 +83,7 @@
     <aside class="side">
       <ul class="nav" id="nav"></ul>
       <div class="side-box"><div class="side-head">Кто в сети</div><ul id="onlineList" class="mini-people"></ul></div>
-      <div class="side-ad"><b>Неоновый луг</b><span>Зажги маяк вместе с друзьями. Раздел «Игры».</span><a href="#/games">играть →</a></div>
+      <div class="side-ad"><b>Три игры луга</b><span>Ночной луг, бутылочка и слизарио. Зови друзей.</span><a href="#/games">играть →</a></div>
     </aside>
     <main class="main" id="main"></main>
   </div>
@@ -100,6 +100,10 @@
 <script src="js/social.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/game.js"></script>
+<script src="js/groups.js"></script>
+<script src="js/bottle.js"></script>
+<script src="js/slither.js"></script>
+<script src="js/games.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

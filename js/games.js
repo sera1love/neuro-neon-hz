@@ -1,9 +1,9 @@
 const Games = (() => {
   const CATALOG = [
-    { k: "meadow", em: "✦", name: "Неоновый луг", room: "meadow", unit: "★ ", metric: "сияние", desc: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь.", rules: ["WASD — лететь, Shift — рывок за энергию", "E держать у маяка — вливать, вдвоём резонанс ×1.5", "Space — импульс: отбрасывает соседей и оглушает теней", "F — перелёт к зажжённому маяку, Q — подарить энергию"] },
-    { k: "bottle", em: "🍾", name: "Бутылочка", room: "bottle", unit: "★ ", metric: "очарование", desc: "Та самая бутылочка. Крутишь — горлышко указывает на человека, выбираешь ему действие из трёх, он принимает или уворачивается. Никакой правды на слово: всё происходит здесь и попадает в ленту.", rules: ["Пробел или кнопка — крутить бутылку", "Клавиши 1–4 — выбрать действие из трёх карточек", "Цель решает: принять или отбиться", "Принято — очки обоим, уворот — очки только цели"] },
-    { k: "cookie", em: "🍪", name: "Печенька", room: "cookie", unit: "🍪 ", metric: "печенек", desc: "Взбиваешь сливки и ловишь метку в зелёной зоне. Промахнулся — сливки шлёпаются на печеньку, и ты не проиграл, а выиграл: обязан её съесть. Съеденные печеньки и есть очки.", rules: ["Пробел или клик по сцене — старт и стоп метки", "Попал в зону — миска идёт дальше", "Промахнулся — забираешь печеньку и ешь её", "Каждый раунд зона уже, а метка быстрее"] },
-    { k: "slither", em: "🐍", name: "Слизарио", room: "slither", unit: "длина ", metric: "длина", desc: "Неоновая арена на 340 искр. Ведёшь змейку мышью, жмёшь ускорение за собственную длину и подрезаешь чужаков. Врезался головой в чужое тело — рассыпался, но рекорд остаётся.", rules: ["Мышь или WASD — поворот головы", "Shift, пробел или зажатая кнопка — ускорение", "Ускорение тратит длину, еда её возвращает", "Головой в чужое тело — рассыпаешься искрами"] }
+    { k: "meadow", ic: "spark", name: "Неоновый луг", room: "meadow", unit: "★ ", tint: "#7c4dff", desc: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь.", rules: ["WASD — лететь, Shift — рывок за энергию", "E держать у маяка — вливать, вдвоём резонанс ×1.5", "Space — импульс: отбрасывает соседей и оглушает теней", "F — перелёт к зажжённому маяку, Q — подарить энергию"] },
+    { k: "bottle", ic: "bottle", name: "Бутылочка", room: "bottle", unit: "★ ", tint: "#c2417f", desc: "Та самая бутылочка. Крутишь — горлышко указывает на человека, выбираешь ему действие из трёх, он принимает или уворачивается. Никакой правды на слово: всё происходит здесь и попадает в ленту.", rules: ["Пробел или кнопка — крутить бутылку", "Клавиши 1–3 — выбрать действие из карточек", "Цель решает: принять или отбиться", "Принято — очки обоим, уворот — очки только цели"] },
+    { k: "cookie", ic: "cookie", name: "Печенька", room: "cookie", unit: "", tint: "#b07a2a", desc: "Взбиваешь сливки и ловишь метку в зелёной зоне. Промахнулся — сливки шлёпаются на печеньку, и ты не проиграл, а выиграл: обязан её съесть. Съеденные печеньки и есть очки.", rules: ["Пробел или клик по сцене — старт и стоп метки", "Попал в зону — миска идёт дальше", "Промахнулся — забираешь печеньку и ешь её", "Каждый раунд зона уже, а метка быстрее"] },
+    { k: "slither", ic: "snake", name: "Слизарио", room: "slither", unit: "длина ", tint: "#2f9e6e", desc: "Неоновая арена на 340 искр. Ведёшь змейку мышью, жмёшь ускорение за собственную длину и подрезаешь чужаков. Врезался головой в чужое тело — рассыпался, но рекорд остаётся.", rules: ["Мышь или WASD — поворот головы", "Shift, пробел или зажатая кнопка — ускорение", "Ускорение тратит длину, еда её возвращает", "Головой в чужое тело — рассыпаешься искрами"] }
   ];
   const origTeardown = MG.teardown;
   let current = "meadow", mount = null, lbBody = null;
@@ -17,7 +17,7 @@ const Games = (() => {
       const { data } = await SB.from("game_scores").select("*").eq("user_id", ME.id).eq("game", game).maybeSingle();
       if (!data) return null;
       const m = data.meta || {};
-      return { v: data.score, note: game === "slither" ? "жертв " + int(m.kills, 0) : game === "cookie" ? "раунд " + int(m.round, 1) : "принято " + int(m.done, 0) + " · уворотов " + int(m.dodge, 0) };
+      return { v: data.score, note: game === "slither" ? "жертв " + int(m.kills, 0) : game === "cookie" ? "раунд " + int(m.round, 1) : "принято " + int(m.done, 0) };
     } catch (e) { return null; }
   }
 
@@ -38,13 +38,14 @@ const Games = (() => {
       const unit = (CATALOG.find(c => c.k === game) || {}).unit || "";
       box.innerHTML = "";
       if (!rows.length) { box.append(h("div", { class: "empty", text: "Рекордов пока нет — будь первым." })); return; }
-      rows.forEach((r, i) => box.append(h("div", { class: "gm-lb" + (r.id === ME.id ? " me" : "") }, [
-        h("span", { class: "mono muted", style: { width: "20px" }, text: String(i + 1) }),
-        h("img", { src: avatar(r.p, 26), alt: "" }),
-        h("a", { class: "n", href: "#/user/" + r.id, text: fullName(r.p) }),
-        h("span", { class: "small muted", text: r.note }),
-        h("span", { class: "v", text: unit + r.v })
+      const tbl = h("table", { class: "lb" }, [h("tr", {}, [h("th", { text: "#" }), h("th", { text: "Светляк" }), h("th", { text: "Примечание" }), h("th", { text: "Результат" })])]);
+      rows.forEach((r, i) => tbl.append(h("tr", { class: r.id === ME.id ? "me" : "" }, [
+        h("td", { text: String(i + 1) }),
+        h("td", {}, [h("a", { class: "pl", href: "#/user/" + r.id }, [h("img", { src: avatar(r.p, 26), alt: "" }), fullName(r.p)])]),
+        h("td", { class: "muted small", text: r.note }),
+        h("td", {}, [h("b", { class: "mono", text: unit + r.v })])
       ])));
+      box.append(tbl);
     } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "empty", text: dbErr(e) })); }
   }
 
@@ -63,6 +64,7 @@ const Games = (() => {
     else if (k === "bottle") Bottle.start(mount, room);
     else if (k === "cookie") Cookie.start(mount, room);
     else Slither.start(mount, room);
+    Icons.sweep(mount);
     setTimeout(() => { try { mount.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 80);
   }
 
@@ -70,7 +72,7 @@ const Games = (() => {
     const main = el("main");
     main.innerHTML = "";
     if (room) { const hit = CATALOG.find(c => room.indexOf(c.k) === 0); if (hit) current = hit.k; }
-    const tabs = h("div", { class: "gm-tabs" });
+    const tabs = h("div", { class: "tabs" });
     const hero = h("div", { class: "bx-body" });
     lbBody = h("div", { class: "bx-body" });
     mount = h("div", { id: "mg-mount" });
@@ -80,27 +82,28 @@ const Games = (() => {
       hero.innerHTML = "";
       const roomInput = h("input", { value: room || c.room, maxlength: "24" });
       const recBox = h("div", { class: "gm-rec", text: "твой рекорд: считаем…" });
-      hero.append(h("div", { class: "gm-hero " + c.k }, [
-        h("div", { class: "gm-art " + c.k }, [h("i")]),
+      hero.append(h("div", { class: "gm-hero", style: { "--tint": c.tint } }, [
+        h("div", { class: "gm-art", style: { "--c": c.tint } }, [Icons.el(c.ic, "big")]),
         h("div", { style: { minWidth: "0", flex: "1" } }, [
-          h("h3", { text: c.name.toUpperCase() }),
+          h("h3", { text: c.name }),
           h("p", { text: c.desc }),
           h("ul", { class: "gm-rules" }, c.rules.map(r => h("li", { text: r }))),
-          h("div", { class: "gc-btns" }, [
-            h("button", { class: "btn-amber", type: "button", text: c.em + " Играть", onclick: () => launch(c.k, roomInput.value.trim().replace(/[^\wа-яА-Я-]/g, "").slice(0, 24) || c.room) }),
-            h("button", { class: "btn-ghost", type: "button", text: "Позвать друга", onclick: inviteFriend }),
-            h("button", { class: "btn-ghost", type: "button", text: "Своя комната", onclick: () => { const v = "луг-" + Math.random().toString(36).slice(2, 6); roomInput.value = v; launch(c.k, v); } })
+          h("div", { class: "row" }, [
+            h("button", { class: "btn pri", type: "button", onclick: () => launch(c.k, roomInput.value.trim().replace(/[^\wа-яА-Я-]/g, "").slice(0, 24) || c.room) }, [Icons.el("play"), " Играть"]),
+            h("button", { class: "btn", type: "button", onclick: inviteFriend }, [Icons.el("friends"), " Позвать друга"]),
+            h("button", { class: "btn", type: "button", onclick: () => { const v = "луг-" + Math.random().toString(36).slice(2, 6); roomInput.value = v; launch(c.k, v); } }, [Icons.el("plus"), " Своя комната"])
           ]),
-          h("div", { class: "gm-room" }, [h("span", { class: "small", style: { color: "#c9bfe6" }, text: "Комната:" }), roomInput, h("span", { class: "small", style: { color: "#9b93b8" }, text: "одинаковая комната = одна игра" })]),
+          h("div", { class: "gm-room" }, [h("span", { class: "small muted", text: "Комната:" }), roomInput, h("span", { class: "small muted", text: "одинаковая комната = одна игра" })]),
           recBox
         ])
       ]));
       board(lbBody, c.k);
       const rec = await myRecord(c.k);
       recBox.textContent = rec ? "твой рекорд: " + c.unit + rec.v + " · " + rec.note : "твой рекорд: пока пусто, самое время начать";
+      Icons.sweep(hero);
     };
     CATALOG.forEach(c => {
-      const b = h("button", { type: "button", class: "gm-tab" + (c.k === current ? " on" : ""), "data-k": c.k }, [h("span", { class: "em", text: c.em }), c.name]);
+      const b = h("button", { type: "button", class: c.k === current ? "on" : "", "data-k": c.k }, [Icons.el(c.ic), " " + c.name]);
       b.addEventListener("click", () => { stopAll(); current = c.k; room = ""; if (mount) mount.innerHTML = ""; paint(); });
       tabs.append(b);
     });

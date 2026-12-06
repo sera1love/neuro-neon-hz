@@ -1,6 +1,6 @@
 const App = (() => {
-  const NAV = [["profile", "Моя страница", "◉"], ["feed", "Новости", "≡"], ["im", "Мои сообщения", "✉"], ["answers", "Мои ответы", "❔"], ["friends", "Мои друзья", "☺"], ["photos", "Мои фотографии", "▣"], ["music", "Мои аудиозаписи", "♪"], ["groups", "Мои группы", "❖"], ["games", "Игры", "✦"], ["settings", "Мои настройки", "⚙"]];
-  let route = "", badges = { im: 0, friends: 0, answers: 0 }, presence = null, live = null, started = false, searchTimer = 0, tTouch = 0, tBadge = 0;
+  const NAV = [["profile", "Моя страница", "◉"], ["feed", "Новости", "≡"], ["im", "Мои сообщения", "✉"], ["answers", "Мои ответы", "❔"], ["friends", "Мои друзья", "☺"], ["photos", "Мои фотографии", "▣"], ["music", "Мои аудиозаписи", "♪"], ["bookmarks", "Мои закладки", "🔖"], ["groups", "Мои группы", "❖"], ["games", "Игры", "✦"], ["settings", "Мои настройки", "⚙"]];
+  let route = "", badges = { im: 0, friends: 0, answers: 0, bookmarks: 0 }, presence = null, live = null, started = false, searchTimer = 0, tTouch = 0, tBadge = 0;
   function paintMe() {
     if (!ME) return;
     const a = el("topAvatar"); if (a) a.src = avatar(ME, 24);
@@ -11,7 +11,7 @@ const App = (() => {
     if (!nav) return;
     nav.innerHTML = "";
     NAV.forEach(([key, label, ic]) => {
-      const cnt = h("span", { class: "cnt", text: "0" });
+      const cnt = h("span", { class: "cnt" + (key === "bookmarks" ? " calm" : ""), text: "0" });
       cnt.hidden = !badges[key];
       nav.append(h("li", {}, [h("a", { href: "#/" + key, "data-k": key }, [h("span", { class: "ic", text: ic }), label, cnt])]));
     });
@@ -39,6 +39,7 @@ const App = (() => {
     try { const msgs = await api.messages(300); setBadge("im", msgs.filter(m => m.sender !== ME.id && !m.read_at).length); } catch (e) {}
     try { const rows = await api.friendRows(); setBadge("friends", rows.filter(r => r.status === "pending" && r.requester !== ME.id).length); } catch (e) {}
     try { setBadge("answers", await Answers.unread()); } catch (e) {}
+    try { setBadge("bookmarks", await Bookmarks.count()); } catch (e) {}
   }
   function paintOnline() {
     const box = el("onlineList");
@@ -64,6 +65,7 @@ const App = (() => {
     try { Chat.teardown(); } catch (e) {}
     try { MG.teardown(); } catch (e) {}
     try { Music.leavePage(); } catch (e) {}
+    try { Bookmarks.leavePage(); } catch (e) {}
     const res = el("gResults"); if (res) res.hidden = true;
     paintNav();
     const main = el("main");
@@ -79,6 +81,7 @@ const App = (() => {
       else if (key === "friends") await Social.friendsPage();
       else if (key === "photos") await Social.photosPage();
       else if (key === "music") await Music.page();
+      else if (key === "bookmarks") await Bookmarks.page();
       else if (key === "groups") await Social.groupsPage(null);
       else if (key === "group") await Social.groupsPage(arg);
       else if (key === "games") await MG.page(params.get("room") || "");
@@ -150,6 +153,7 @@ const App = (() => {
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "likes" }, () => refreshBadges())
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "comments" }, () => refreshBadges())
         .on("postgres_changes", { event: "*", schema: "public", table: "tracks" }, () => Bus.emit("tracks"))
+        .on("postgres_changes", { event: "*", schema: "public", table: "bookmarks" }, p => { if (p.new && p.new.owner === ME.id) setBadge("bookmarks", badges.bookmarks + (p.eventType === "INSERT" ? 1 : 0)); })
         .subscribe();
     } catch (e) { live = null; }
   }
@@ -180,6 +184,7 @@ const App = (() => {
     try { MG.teardown(); } catch (e) {}
     try { Chat.teardown(); } catch (e) {}
     try { Music.leavePage(); } catch (e) {}
+    try { Bookmarks.leavePage(); } catch (e) {}
     clearInterval(tTouch); clearInterval(tBadge);
     if (presence) { try { await presence.untrack(); SB.removeChannel(presence); } catch (e) {} presence = null; }
     if (live) { try { SB.removeChannel(live); } catch (e) {} live = null; }
@@ -199,6 +204,7 @@ const App = (() => {
     bindSearch();
     on("logout", "click", () => confirmBox("Выйти из аккаунта?", "Прогресс игры и записи останутся на месте.", () => logout()));
     try { await Music.boot(); } catch (e) { console.error("[music]", e); }
+    try { Bookmarks.boot(); } catch (e) { console.error("[bookmarks]", e); }
     presenceStart();
     realtime();
     await refreshBadges();
@@ -207,6 +213,12 @@ const App = (() => {
     tBadge = setInterval(() => refreshBadges(), 45000);
     api.touch();
     Bus.on("me", () => { paintMe(); if (presence) { try { presence.track({ id: ME.id, name: fullName(ME), color: ME.color || "#4a76a8", at: Date.now() }); } catch (e) {} } });
+    window.addEventListener("keydown", e => {
+      const tag = (e.target && e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); Bookmarks.capture(() => refreshBadges()); }
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey) { const s = el("gSearch"); if (s) { e.preventDefault(); s.focus(); } }
+    });
   }
   async function boot() {
     try { Auth.init(); } catch (e) { console.error("[lug] auth init", e); }

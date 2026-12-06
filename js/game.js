@@ -57,6 +57,10 @@ class Game {
     this.firstRoster = true;
     this.world = { ready: false, seq: 0, round: 0, start: 0, beacons: [], sparks: [], win: null };
     this.self = null;
+    this.hostSeq = 0;
+    this.bootstrapped = false;
+    this.donePicks = new Set();
+    this.lastWinKey = "";
     this.cam = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.8, tz: 0.8, shake: 0 };
     this.particles = []; this.pulses = []; this.beams = []; this.pings = []; this.floaters = [];
     this.keys = new Set();
@@ -225,6 +229,8 @@ class Game {
     this.net = null;
     this.players.clear();
     this.self = null;
+    this.donePicks.clear();
+    this.lastWinKey = "";
     this.particles.length = 0; this.pulses.length = 0; this.beams.length = 0; this.pings.length = 0; this.floaters.length = 0;
     const w = this.genWorld(1);
     this.world = { ready: true, seq: 0, round: 1, start: Date.now(), beacons: w.beacons, sparks: w.sparks, win: null };
@@ -243,6 +249,10 @@ class Game {
     this.rosterArr = [];
     this.firstRoster = true;
     this.world = { ready: false, seq: 0, round: 0, start: 0, beacons: [], sparks: [], win: null };
+    this.hostSeq = 0;
+    this.bootstrapped = false;
+    this.donePicks = new Set();
+    this.lastWinKey = "";
     this.contrib = {}; this.roundContrib = {};
     this.particles.length = 0; this.pulses.length = 0; this.beams.length = 0; this.pings.length = 0; this.floaters.length = 0;
     this.self = {
@@ -294,8 +304,9 @@ class Game {
     this.rosterArr = arr;
     for (const [id, p] of this.players) { const m = meta.get(id); if (m) { p.name = m.name; p.color = m.color; } }
     if (this.net.amHost()) {
-      if (!this.world.ready) this.startRound(1);
-      else arr.forEach(p => { if (!prev.has(p.id) && p.id !== this.net.selfId) this.sendWelcome(p.id); });
+      this.hostSeq = Math.max(this.hostSeq, this.world.seq);
+      if (!this.world.ready && !this.bootstrapped) { this.bootstrapped = true; this.startRound(1); }
+      else if (this.world.ready) arr.forEach(p => { if (!prev.has(p.id) && p.id !== this.net.selfId) this.sendWelcome(p.id); });
     }
     this.rebuildRoster();
   }
@@ -333,17 +344,10 @@ class Game {
         if (m.to === me && m.world && m.world.seq > this.world.seq) this.applyWorld(m.world);
         break;
       case "world":
-        if (this.fromHost(from) && m.seq > this.world.seq) this.applyWorld(m);
+        if (this.fromHost(from) && !isMe && m.seq > this.world.seq) this.applyWorld(m);
         break;
       case "round":
-        if (this.fromHost(from) && m.seq > this.world.seq) {
-          this.applyWorld(m);
-          this.world.win = null;
-          this.el.winOverlay.hidden = true;
-          this.toast("Ночь " + m.n + " — зажгите " + m.beacons.length + " маяков!", "info");
-          this.sysMsg("◆ Ночь " + m.n + ": маяков " + m.beacons.length + ", ёмкость " + m.beacons[0].cap + "⚡");
-          AudioEngine.round();
-        }
+        if (this.fromHost(from) && m.seq > this.world.seq) this.applyRound(m);
         break;
       case "move":
         if (!isMe) this.applyMove(from, m.x, m.y, m.vx, m.vy, m.e, m.s, m.d);
@@ -420,12 +424,14 @@ class Game {
           b.contrib[from] = (b.contrib[from] || 0) + a;
           this.roundContrib[from] = (this.roundContrib[from] || 0) + a;
           if (b.e >= b.cap) {
-            b.lit = true;
-            this.net.send({ t: "lit", b: b.id, contrib: b.contrib, bonus: 20 });
-            if (this.world.beacons.every(x => x.lit || x.id === b.id)) {
+            const litMsg = { t: "lit", b: b.id, contrib: { ...b.contrib }, bonus: 20 };
+            this.applyLit(litMsg);
+            this.net.send(litMsg);
+            if (this.world.beacons.every(x => x.lit)) {
               const top = Object.entries(this.roundContrib).sort((a, b2) => b2[1] - a[1]).slice(0, 5).map(([id, v]) => ({ id, a: v }));
-              this.world.win = { n: this.world.round, ms: Date.now() - this.world.start, nextIn: 6, top, until: Date.now() + 6000 };
-              this.net.send({ t: "win", n: this.world.round, ms: this.world.win.ms, nextIn: 6, top });
+              const winMsg = { t: "win", n: this.world.round, ms: Date.now() - this.world.start, nextIn: 6, top };
+              this.applyWin(winMsg);
+              this.net.send(winMsg);
             }
           }
         }
@@ -437,59 +443,76 @@ class Game {
         if (i >= 0) {
           const s = this.world.sparks[i];
           this.world.sparks.splice(i, 1);
-          this.net.send({ t: "picked", id: s.id, by: from, v: 5, x: s.x, y: s.y });
+          const pickedMsg = { t: "picked", id: s.id, by: from, v: 5, x: s.x, y: s.y };
+          this.applyPicked(pickedMsg);
+          this.net.send(pickedMsg);
         }
         break;
       }
-      case "picked": {
-        if (!this.fromHost(from)) break;
-        const i = this.world.sparks.findIndex(s => s.id === m.id);
-        let sx = m.x, sy = m.y;
-        if (i >= 0) { sx = this.world.sparks[i].x; sy = this.world.sparks[i].y; this.world.sparks.splice(i, 1); }
-        if (sx != null) this.burst(sx, sy, "#9dff3f", 10, 130);
-        if (m.by === me) {
-          this.self.e += m.v;
-          this.self.collected++;
-          if (sx != null) this.floater(sx, sy - 14, "+" + m.v, "#c6ff6b");
-          AudioEngine.collect();
-        }
+      case "picked":
+        if (this.fromHost(from)) this.applyPicked(m);
         break;
-      }
       case "spawn":
-        if (!this.fromHost(from)) break;
-        (m.s || []).forEach(s => { if (!this.world.sparks.find(x => x.id === s.id)) this.world.sparks.push({ ...s }); });
+        if (this.fromHost(from)) this.applySpawn(m);
         break;
-      case "lit": {
-        if (!this.fromHost(from)) break;
-        const b = this.world.beacons.find(x => x.id === m.b);
-        if (!b || b.lit) break;
-        b.lit = true; b.e = b.cap;
-        const mine = (m.contrib || {})[me] || 0;
-        if (mine) this.self.delivered += mine;
-        for (const id in (m.contrib || {})) {
-          const p = this.players.get(id);
-          if (p) p.delivered += m.contrib[id];
-        }
-        this.self.e += m.bonus || 20;
-        this.floater(this.self.x, this.self.y - 30, "+" + (m.bonus || 20) + "⚡ бонус", "#3fd8ff");
-        this.burst(b.x, b.y - 60, "#3fd8ff", 40, 260);
-        this.burst(b.x, b.y - 60, "#c6ff6b", 20, 180);
-        if (this.self && dist(b.x, b.y, this.self.x, this.self.y) < 900) this.cam.shake = Math.max(this.cam.shake, 10);
-        const idx = this.world.beacons.indexOf(b) + 1;
-        this.toast("Маяк " + idx + " зажжён! Все получают +20⚡", "good");
-        this.sysMsg("◆ Маяк " + idx + " засиял" + (mine ? " — твой вклад " + mine + "⚡" : ""));
-        AudioEngine.lit();
+      case "lit":
+        if (this.fromHost(from)) this.applyLit(m);
         break;
-      }
-      case "win": {
-        if (!this.fromHost(from)) break;
-        this.world.win = { n: m.n, ms: m.ms, nextIn: m.nextIn, top: m.top || [], until: Date.now() + m.nextIn * 1000 };
-        this.showWin();
-        this.cam.shake = Math.max(this.cam.shake, 12);
-        AudioEngine.win();
+      case "win":
+        if (this.fromHost(from)) this.applyWin(m);
         break;
-      }
     }
+  }
+
+  applyPicked(m) {
+    if (this.donePicks.has(m.id)) return;
+    this.donePicks.add(m.id);
+    const i = this.world.sparks.findIndex(s => s.id === m.id);
+    let sx = m.x, sy = m.y;
+    if (i >= 0) { sx = this.world.sparks[i].x; sy = this.world.sparks[i].y; this.world.sparks.splice(i, 1); }
+    if (sx != null) this.burst(sx, sy, "#9dff3f", 10, 130);
+    if (m.by === this.net.selfId) {
+      this.self.e += m.v;
+      this.self.collected++;
+      if (sx != null) this.floater(sx, sy - 14, "+" + m.v, "#c6ff6b");
+      AudioEngine.collect();
+    }
+  }
+
+  applySpawn(m) {
+    (m.s || []).forEach(s => { if (!this.world.sparks.find(x => x.id === s.id)) this.world.sparks.push({ ...s }); });
+  }
+
+  applyLit(m) {
+    const b = this.world.beacons.find(x => x.id === m.b);
+    if (!b || b.lit) return;
+    b.lit = true; b.e = b.cap;
+    const me = this.net.selfId;
+    const mine = (m.contrib || {})[me] || 0;
+    if (mine) this.self.delivered += mine;
+    for (const id in (m.contrib || {})) {
+      const p = this.players.get(id);
+      if (p) p.delivered += m.contrib[id];
+    }
+    this.self.e += m.bonus || 20;
+    this.floater(this.self.x, this.self.y - 30, "+" + (m.bonus || 20) + "⚡ бонус", "#3fd8ff");
+    this.burst(b.x, b.y - 60, "#3fd8ff", 40, 260);
+    this.burst(b.x, b.y - 60, "#c6ff6b", 20, 180);
+    if (dist(b.x, b.y, this.self.x, this.self.y) < 900) this.cam.shake = Math.max(this.cam.shake, 10);
+    const idx = this.world.beacons.indexOf(b) + 1;
+    this.toast("Маяк " + idx + " зажжён! Все получают +20⚡", "good");
+    this.sysMsg("◆ Маяк " + idx + " засиял" + (mine ? " — твой вклад " + mine + "⚡" : ""));
+    AudioEngine.lit();
+  }
+
+  applyWin(m) {
+    const key = m.n + ":" + m.ms;
+    if (this.lastWinKey === key) return;
+    this.lastWinKey = key;
+    this.world.win = { n: m.n, ms: m.ms, nextIn: m.nextIn, top: m.top || [], until: Date.now() + m.nextIn * 1000 };
+    this.showWin();
+    this.cam.shake = Math.max(this.cam.shake, 12);
+    AudioEngine.win();
   }
 
   applyMove(id, x, y, vx, vy, e, s, d) {
@@ -503,6 +526,24 @@ class Game {
     if (d != null) p.delivered = d;
   }
 
+  applyRound(m) {
+    this.world.seq = m.seq;
+    this.world.round = m.n;
+    this.world.start = m.start || Date.now();
+    this.world.beacons = (m.beacons || []).map(b => ({ ...b, e: b.e || 0, lit: !!b.lit }));
+    this.world.sparks = (m.sparks || []).map(s => ({ ...s }));
+    this.world.ready = true;
+    this.world.win = null;
+    this.donePicks.clear();
+    this.lastWinKey = "";
+    this.roundContrib = {};
+    this.el.winOverlay.hidden = true;
+    this.el.veil.hidden = true;
+    this.toast("Ночь " + m.n + " — зажгите " + m.beacons.length + " маяков!", "info");
+    this.sysMsg("◆ Ночь " + m.n + ": маяков " + m.beacons.length + ", ёмкость " + m.beacons[0].cap + "⚡");
+    AudioEngine.round();
+  }
+
   applyWorld(w) {
     this.world.seq = w.seq;
     this.world.round = w.round || w.n;
@@ -510,6 +551,7 @@ class Game {
     this.world.beacons = (w.beacons || []).map(b => ({ ...b, e: b.e || 0, lit: !!b.lit }));
     this.world.sparks = (w.sparks || []).map(s => ({ ...s }));
     this.world.ready = true;
+    this.donePicks.clear();
     this.el.veil.hidden = true;
     if (w.win) {
       this.world.win = { ...w.win, until: Date.now() + w.win.nextIn * 1000 };
@@ -559,9 +601,9 @@ class Game {
 
   startRound(n) {
     const w = this.genWorld(n);
-    this.world.seq++;
-    this.contrib = {}; this.roundContrib = {};
-    this.net.send({ t: "round", seq: this.world.seq, n, start: Date.now(), beacons: w.beacons, sparks: w.sparks });
+    const msg = { t: "round", seq: ++this.hostSeq, n, start: Date.now(), beacons: w.beacons, sparks: w.sparks };
+    this.applyRound(msg);
+    this.net.send(msg);
   }
 
   snapshot() {
@@ -590,7 +632,11 @@ class Game {
         if (this.world.beacons.some(b => dist(b.x, b.y, x, y) < 140)) continue;
         batch.push({ id: this.net.selfId + "-" + (++this.sparkSeq), x: Math.round(x), y: Math.round(y) });
       }
-      if (batch.length) this.net.send({ t: "spawn", s: batch });
+      if (batch.length) {
+        const msg = { t: "spawn", s: batch };
+        this.applySpawn(msg);
+        this.net.send(msg);
+      }
     }
     if (this.world.win && now > this.world.win.until) {
       const next = this.world.round + 1;
@@ -600,8 +646,9 @@ class Game {
     this.snapAcc += dt;
     if (this.snapAcc > 2) {
       this.snapAcc = 0;
-      this.world.seq++;
-      this.net.send(this.snapshot());
+      const w = this.snapshot();
+      w.seq = ++this.hostSeq;
+      this.net.send(w);
     }
   }
 

@@ -2,9 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0a2e">
-<title>Неоновый луг — кооперативный онлайн-луг</title>
+<title>Неоновый луг — бесконечный кооперативный луг</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffb703' opacity='.25'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffb703'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23fff7e0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,23 +17,18 @@
 
 <header id="hudTop" class="hud-el">
   <div class="brand">
-    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><radialGradient id="lg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff7e0"/><stop offset="45%" stop-color="#ffb703"/><stop offset="100%" stop-color="#ffb703" stop-opacity="0"/></radialGradient></defs><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
+    <svg class="logo" viewBox="0 0 40 40"><defs><radialGradient id="lg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff7e0"/><stop offset="45%" stop-color="#ffb703"/><stop offset="100%" stop-color="#ffb703" stop-opacity="0"/></radialGradient></defs><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
     <span class="brand-t">НЕОНОВЫЙ<b>ЛУГ</b></span>
   </div>
-  <div class="chip" id="roundChip">НОЧЬ&nbsp;<b id="roundNum">1</b><span id="beaconPips"></span></div>
+  <div class="chip" id="nightChip">НОЧЬ&nbsp;<b id="nightNum">1</b><span class="sep"></span>◆&nbsp;<b id="litCount">0</b></div>
+  <div class="chip mono" id="coordChip"><span id="biomeName">Луг</span><span class="sep"></span><span id="coordText">0 : 0</span></div>
   <div class="spacer"></div>
-  <button class="chip btn" id="rosterToggle" title="Светляки на лугу">
-    <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-    <b id="pCount">1</b>
-  </button>
+  <button class="chip btn" id="rosterToggle" title="Светляки (T)"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><b id="pCount">1</b></button>
+  <button class="chip btn accent" id="upgToggle" title="Апгрейдер (U)"><svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span class="lbl">АПГРЕЙД</span></button>
   <div class="chip" id="netChip"><i id="netDot"></i><span id="netLabel">…</span></div>
-  <button class="chip btn" id="soundBtn" title="Звук вкл/выкл (M)">
-    <svg id="icoSoundOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-    <svg id="icoSoundOff" viewBox="0 0 24 24" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-  </button>
-  <button class="chip btn" id="gearBtn" title="Настройки">
-    <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-  </button>
+  <button class="chip btn" id="soundBtn" title="Звук (M)"><svg id="icoOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><svg id="icoOff" viewBox="0 0 24 24" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></button>
+  <button class="chip btn" id="helpBtn" title="Как играть (H)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17"/></svg></button>
+  <button class="chip btn" id="gearBtn" title="Настройки"><svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
 </header>
 
 <div id="settings" class="hud-el" hidden>
@@ -41,6 +36,8 @@
   <label>Громкость<input type="range" id="volRange" min="0" max="100" value="80"></label>
   <label>Частицы<select id="particleSel"><option value="high">Много</option><option value="low">Мало</option></select></label>
   <label class="chk"><input type="checkbox" id="glowChk" checked>Свечение</label>
+  <label class="chk"><input type="checkbox" id="shakeChk" checked>Тряска камеры</label>
+  <button id="respawnNow" class="ghost warn">Вернуться к домашнему маяку</button>
   <button id="menuBtn" class="ghost">Сменить облик — в меню</button>
 </div>
 
@@ -49,11 +46,22 @@
   <ul id="rosterList"></ul>
 </aside>
 
-<div id="minimapWrap" class="hud-el">
-  <canvas id="minimap"></canvas>
-  <div class="mm-zoom"><button id="zoomIn" title="Приблизить">+</button><button id="zoomOut" title="Отдалить">−</button></div>
-  <span class="mm-hint">клик — маякнуть</span>
-</div>
+<aside id="rightDock" class="hud-el open">
+  <section class="panel">
+    <div class="p-head"><h3>Радар</h3><div class="p-tools"><button id="radarZoomOut" title="Отдалить радар">−</button><span class="mono" id="radarScale">2.4к</span><button id="radarZoomIn" title="Приблизить радар">+</button><button id="radarHome" title="Перелёт домой">⌂</button></div></div>
+    <canvas id="radar"></canvas>
+    <span class="p-note">клик по радару — маякнуть друзьям</span>
+  </section>
+  <section class="panel">
+    <div class="p-head"><h3>Маяки · перелёт</h3><span class="p-cost mono">25⚡</span></div>
+    <ul id="beaconList"></ul>
+  </section>
+  <section class="panel" id="upgrader">
+    <div class="p-head"><h3>Апгрейдер</h3><button id="upgReset" class="mini" title="Сбросить и вернуть 70%">сброс</button></div>
+    <ul id="upgList"></ul>
+    <p class="p-note">Потрачено всего: <b class="mono" id="upgSpent">0</b>⚡ · возврат 70%</p>
+  </section>
+</aside>
 
 <div id="toasts"></div>
 
@@ -64,59 +72,59 @@
 
 <div id="bottomHud" class="hud-el">
   <button id="chatOpen" class="chip btn" title="Чат (Enter)">💬<span class="key">Enter</span></button>
-  <button id="pulseBtn" title="Импульс (Space)">
-    <svg viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="26"/><circle id="pulseRing" cx="32" cy="32" r="26"/></svg>
-    <span class="p-ico">✦</span><span class="p-cd" id="pulseCd"></span>
-  </button>
-  <div id="energyBox"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8L21 10h-7l1-8z"/></svg><b id="energyNum">0</b><span class="del">★ <b id="delNum">0</b></span></div>
-  <div id="ctxHint">Собирай искры ✦</div>
+  <button id="pulseBtn" title="Импульс (Space)"><svg viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="26"/><circle id="pulseRing" cx="32" cy="32" r="26"/></svg><span class="p-ico">✦</span><span class="p-cd" id="pulseCd"></span></button>
+  <div class="meters">
+    <div id="heatBox"><span class="m-lbl">ЖАР</span><div class="bar"><i id="heatFill"></i></div><b class="mono" id="heatNum">100</b></div>
+    <div id="energyBox"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8L21 10h-7l1-8z"/></svg><b id="energyNum">0</b><span class="cap mono">/<span id="energyCap">120</span></span><span class="del">★ <b id="delNum">0</b></span></div>
+  </div>
+  <div class="hint-col"><div id="ctxHint">Собирай искры ✦</div><div id="buffRow"></div></div>
 </div>
-
-<details id="hints" class="hud-el">
-  <summary>Управление</summary>
-  <ul>
-    <li><b>WASD / стрелки</b> — лететь</li>
-    <li><b>Shift</b> — рывок, тратит ⚡</li>
-    <li><b>Space</b> — импульс: толкает и гребёт искры</li>
-    <li><b>E</b> держать — влить энергию в маяк</li>
-    <li><b>Q</b> — поделиться энергией (25⚡)</li>
-    <li><b>1–4</b> — эмоции</li>
-    <li><b>Enter</b> — чат · <b>M</b> — звук</li>
-    <li><b>колесо</b> — зум · клик по миникарте — пинг</li>
-  </ul>
-</details>
 
 <div id="touch" class="hud-el">
   <div id="joyBase" hidden><div id="joyKnob"></div></div>
   <div class="t-cluster">
-    <div class="t-emotes">
-      <button data-k="0">❤️</button><button data-k="1">✨</button><button data-k="2">😂</button><button data-k="3">👋</button>
-    </div>
-    <div class="t-row">
-      <button id="tGift" class="t-small">ДАР</button>
-      <button id="tFeed" class="t-mid">⚡</button>
-      <button id="tPulse" class="t-big">✦</button>
-    </div>
+    <div class="t-emotes"><button data-k="0">❤️</button><button data-k="1">✨</button><button data-k="2">😂</button><button data-k="3">👋</button></div>
+    <div class="t-row"><button id="tGift" class="t-small">ДАР</button><button id="tFeed" class="t-mid">⚡</button><button id="tPulse" class="t-big">✦</button></div>
   </div>
 </div>
 
 <div id="veil" hidden><div class="spin"></div><span>Синхронизация с лугом…</span></div>
 
-<div id="winOverlay" hidden>
-  <div class="win-card">
-    <button id="winClose" title="К лугу">×</button>
-    <h2>ЛУГ СИЯЕТ!</h2>
-    <p id="winSub"></p>
-    <ol id="winTop"></ol>
-    <p id="winCount"></p>
+<div id="nightBanner" hidden><h2 id="nightTitle">НОЧЬ 2</h2><p id="nightText"></p></div>
+
+<div id="deathOverlay" hidden>
+  <div class="death-card">
+    <h2>ТЫ ПОТУХ</h2>
+    <p>Тени выпили жар. Светляк гаснет, но искра помнит дорогу.</p>
+    <p class="mono" id="deathCount">Возрождение через 4…</p>
+    <button id="respawnBtn" disabled>Возродиться у маяка</button>
+  </div>
+</div>
+
+<div id="helpOverlay" hidden>
+  <div class="help-card">
+    <button id="helpClose" title="Закрыть">×</button>
+    <h2>Как жить на лугу</h2>
+    <div class="help-grid">
+      <div><h4>Цель</h4><p>Луг бесконечен. Собирай искры ⚡, вливай их в маяки и зажигай их вместе с другими. Каждые 5 зажжённых маяков наступает новая ночь: искры дороже, тени злее, маяки вместительнее.</p></div>
+      <div><h4>Жар</h4><p>Тени высасывают жар. Ноль жара — ты потух и возродишься у ближайшего маяка, потеряв половину запаса. Жар восстанавливается сам и очень быстро у зажжённых маяков.</p></div>
+      <div><h4>Апгрейдер</h4><p>Трать ⚡ на восемь постоянных улучшений: скорость, магнит, запас, отдача, поток, ядро, ореол, удача. Сброс возвращает 70% вложенного.</p></div>
+      <div><h4>Вместе</h4><p>Двое и больше у одного маяка дают резонанс ×1.5 к вливанию. Q — подарить энергию соседу. Импульс отбрасывает и оглушает теней.</p></div>
+    </div>
+    <ul class="keys">
+      <li><b>WASD / стрелки</b> лететь</li><li><b>Shift</b> рывок (тратит ⚡)</li><li><b>Space</b> импульс</li>
+      <li><b>E</b> держать — вливать в маяк</li><li><b>Q</b> подарить 25⚡</li><li><b>1–4</b> эмоции</li>
+      <li><b>F</b> перелёт к ближайшему маяку</li><li><b>Enter</b> чат</li><li><b>U</b> апгрейдер</li>
+      <li><b>T</b> список игроков</li><li><b>H</b> эта справка</li><li><b>M</b> звук</li><li><b>колесо</b> зум</li>
+    </ul>
   </div>
 </div>
 
 <div id="lobby">
   <div class="lobby-card">
-    <svg class="logo big" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
+    <svg class="logo big" viewBox="0 0 40 40"><circle cx="20" cy="22" r="16" fill="url(#lg)" opacity=".55"/><ellipse cx="13" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(-32 13 15)"/><ellipse cx="27" cy="15" rx="7" ry="3.4" fill="#f7edd8" opacity=".5" transform="rotate(32 27 15)"/><circle cx="20" cy="22" r="6" fill="#ffb703"/><circle cx="20" cy="22" r="2.6" fill="#fff7e0"/></svg>
     <h1>НЕОНОВЫЙ <span>ЛУГ</span></h1>
-    <p class="tag">Кооперативный луг для любого числа светляков. Соберите искры, зажгите маяки — вместе.</p>
+    <p class="tag">Бесконечный кооперативный луг для любого числа светляков. Четыре биома, тени, реликвии, апгрейды и маяки, которых не хватит на всю ночь.</p>
     <div class="mode"><span class="chip" id="modeChip"><i></i>Ищем луг…</span><p id="modeNote"></p></div>
     <form id="lobbyForm">
       <label class="f-label" for="nameInput">Как тебя звать, светляк?</label>
@@ -124,18 +132,19 @@
       <div class="f-label">Цвет свечения</div>
       <div id="swatches"></div>
       <ul class="rules">
-        <li><b>✦</b> Собирай искры — они дают энергию ⚡</li>
-        <li><b>◆</b> Держи <b>E</b> у маяка и влей энергию. Зажгите все маяки — луг засияет</li>
-        <li><b>✧</b> <b>Space</b> — импульс: толкает соседей и сгребает искры вокруг</li>
-        <li><b>❤</b> <b>Q</b> — поделиться энергией, <b>Enter</b> — чат, клик по миникарте — позвать друзей</li>
+        <li><b>✦</b> Собирай искры и качайся в апгрейдере — он справа, всегда под рукой</li>
+        <li><b>◆</b> Держи <b>E</b> у маяка. Вдвоём — резонанс ×1.5</li>
+        <li><b>✧</b> <b>Space</b> — импульс: отбрасывает соседей и оглушает теней</li>
+        <li><b>❤</b> Береги жар, летай к маякам клавишей <b>F</b>, зови друзей кликом по радару</li>
       </ul>
       <button id="joinBtn" type="submit" disabled>Зажечься ✦</button>
     </form>
-    <p class="lobby-foot">Ночь за ночью маяков всё больше, а ёмкость растёт. Один в поле не светоч — зови друзей.</p>
+    <p class="lobby-foot">Мир генерируется на лету и одинаков у всех: чем дальше от дома, тем жирнее искры и злее тени.</p>
   </div>
 </div>
 
 <script src="js/config.js"></script>
+<script src="js/world.js"></script>
 <script src="js/net.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>

@@ -18,9 +18,9 @@
   <div class="auth-body wrap">
     <div class="auth-promo">
       <h1>ЛУГ помогает тебе <em>оставаться на связи</em> со своими светляками.</h1>
-      <p>Стена, сообщения, ответы, друзья, фотографии, свои группы и четыре игры — ночной луг, бутылочка, печенька и слизарио. Всё как в старой доброй сети, только со входом через Google.</p>
+      <p>Стена, сообщения, ответы, друзья, фотографии, аудиозаписи, свои группы и четыре игры — ночной луг, бутылочка, печенька и слизарио. Всё как в старой доброй сети, только со входом через Google.</p>
       <ul class="promo-list">
-        <li><b>Сообщения</b> живые, с индикатором «печатает…»</li>
+        <li><b>Аудиозаписи</b> — плеер внизу, музыка собирается браузером вживую</li>
         <li><b>Мои ответы</b> — лайки, комментарии, заявки и приглашения в одном месте</li>
         <li><b>Группы</b> можно создавать свои, со стеной и участниками</li>
         <li><b>Печенька</b> — кто промахнулся, тот выиграл и ест</li>
@@ -58,7 +58,7 @@
         </div>
         <div class="setup" id="setup" hidden>
           <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ (Project Settings → API), выполни <b>supabase/schema.sql</b> и <b>supabase/update.sql</b> в SQL Editor, включи провайдеров в Authentication → Providers.</p>
+          <p>Вставь URL и anon-ключ (Project Settings → API), выполни <b>supabase/schema.sql</b>, <b>supabase/update.sql</b> и <b>supabase/music.sql</b> в SQL Editor, включи провайдеров в Authentication → Providers.</p>
           <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
           <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
           <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
@@ -75,7 +75,8 @@
     <div class="wrap top-in">
       <a href="#/profile" class="logo">ЛУГ</a>
       <div class="top-search"><input id="gSearch" placeholder="Поиск людей и групп" autocomplete="off"><div id="gResults" class="g-results" hidden></div></div>
-      <nav class="top-links"><a href="#/feed">новости</a><a href="#/im">сообщения</a><a href="#/answers">ответы</a><a href="#/games">игры</a></nav>
+      <nav class="top-links"><a href="#/feed">новости</a><a href="#/im">сообщения</a><a href="#/music">музыка</a><a href="#/games">игры</a></nav>
+      <button type="button" id="globalSound" class="snd" title="Звук включён — выключить всё" hidden>🔊</button>
       <div class="top-me"><img id="topAvatar" alt=""><a href="#/profile" id="topName">…</a><button type="button" id="logout">выход</button></div>
     </div>
   </header>
@@ -83,13 +84,14 @@
     <aside class="side">
       <ul class="nav" id="nav"></ul>
       <div class="side-box"><div class="side-head">Кто в сети</div><ul id="onlineList" class="mini-people"></ul></div>
-      <div class="side-ad"><b>Четыре игры луга</b><span>Луг, бутылочка, печенька и слизарио. Зови друзей.</span><a href="#/games">играть →</a></div>
+      <div class="side-ad"><b>Фонотека луга</b><span>Десять записей, которые браузер собирает вживую. Плеер всегда внизу.</span><a href="#/music">слушать →</a></div>
     </aside>
     <main class="main" id="main"></main>
   </div>
-  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/games">игры</a></footer>
+  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/music">аудиозаписи</a> · <a href="#/games">игры</a></footer>
 </div>
 
+<div id="player"></div>
 <div id="toasts" class="toasts"></div>
 <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
 
@@ -105,6 +107,7 @@
 <script src="js/cookie.js"></script>
 <script src="js/slither.js"></script>
 <script src="js/answers.js"></script>
+<script src="js/music.js"></script>
 <script src="js/games.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -1,5 +1,5 @@
 const App = (() => {
-  const NAV = [["profile", "Моя страница", "◉"], ["feed", "Новости", "≡"], ["im", "Мои сообщения", "✉"], ["answers", "Мои ответы", "❔"], ["friends", "Мои друзья", "☺"], ["photos", "Мои фотографии", "▣"], ["music", "Мои аудиозаписи", "♪"], ["bookmarks", "Мои закладки", "🔖"], ["groups", "Мои группы", "❖"], ["games", "Игры", "✦"], ["settings", "Мои настройки", "⚙"]];
+  const NAV = [["profile", "Моя страница", "home"], ["feed", "Новости", "menu"], ["im", "Мои сообщения", "mail"], ["answers", "Мои ответы", "help"], ["friends", "Мои друзья", "friends"], ["photos", "Мои фотографии", "photos"], ["music", "Мои аудиозаписи", "note"], ["bookmarks", "Мои закладки", "bookmark"], ["groups", "Мои группы", "groups"], ["games", "Игры", "spark"], ["settings", "Мои настройки", "gear"]];
   let route = "", badges = { im: 0, friends: 0, answers: 0, bookmarks: 0 }, presence = null, live = null, started = false, searchTimer = 0, tTouch = 0, tBadge = 0;
   function paintMe() {
     if (!ME) return;
@@ -13,7 +13,7 @@ const App = (() => {
     NAV.forEach(([key, label, ic]) => {
       const cnt = h("span", { class: "cnt" + (key === "bookmarks" ? " calm" : ""), text: "0" });
       cnt.hidden = !badges[key];
-      nav.append(h("li", {}, [h("a", { href: "#/" + key, "data-k": key }, [h("span", { class: "ic", text: ic }), label, cnt])]));
+      nav.append(h("li", {}, [h("a", { href: "#/" + key, "data-k": key }, [h("span", { class: "ic" }, [Icons.el(ic)]), label, cnt])]));
     });
     paintNav();
   }
@@ -98,6 +98,7 @@ const App = (() => {
         ])
       ])]));
     }
+    Icons.sweep(main);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function bindSearch() {
@@ -120,7 +121,7 @@ const App = (() => {
           box.innerHTML = "";
           if (!people.length && !gs.length) { box.append(h("div", { class: "empty", text: "Никого не нашли" })); return; }
           people.forEach(p => box.append(h("a", { href: "#/user/" + p.id, onclick: hide }, [h("img", { src: avatar(p, 26), alt: "" }), h("span", { text: fullName(p) }), h("span", { class: "k", text: ONLINE.has(p.id) ? "в сети" : "человек" })])));
-          gs.forEach(g => box.append(h("a", { href: "#/group/" + g.id, onclick: hide }, [h("div", { style: { width: "26px", height: "26px", borderRadius: "2px", background: g.tint, color: "#fff", display: "grid", placeItems: "center", fontWeight: "bold" }, text: g.mark || g.name.charAt(0) }), h("span", { text: g.name }), h("span", { class: "k", text: "группа" })])));
+          gs.forEach(g => box.append(h("a", { href: "#/group/" + g.id, onclick: hide }, [h("div", { class: "gsq", style: { background: g.tint }, text: g.mark || g.name.charAt(0) }), h("span", { text: g.name }), h("span", { class: "k", text: "группа" })])));
         } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "empty", text: dbErr(e) })); }
       }, 250);
     });
@@ -153,7 +154,7 @@ const App = (() => {
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "likes" }, () => refreshBadges())
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "comments" }, () => refreshBadges())
         .on("postgres_changes", { event: "*", schema: "public", table: "tracks" }, () => Bus.emit("tracks"))
-        .on("postgres_changes", { event: "*", schema: "public", table: "bookmarks" }, p => { if (p.new && p.new.owner === ME.id) setBadge("bookmarks", badges.bookmarks + (p.eventType === "INSERT" ? 1 : 0)); })
+        .on("postgres_changes", { event: "*", schema: "public", table: "bookmarks" }, p => { if (p.new && p.new.owner === ME.id && p.eventType === "INSERT") setBadge("bookmarks", badges.bookmarks + 1); })
         .subscribe();
     } catch (e) { live = null; }
   }
@@ -199,6 +200,7 @@ const App = (() => {
     Auth.hide();
     document.body.classList.toggle("night", Store.get("lug-theme", "day") === "night");
     if (window.matchMedia && matchMedia("(pointer:coarse)").matches) document.body.classList.add("touch");
+    Icons.start();
     paintMe();
     buildNav();
     bindSearch();
@@ -213,6 +215,7 @@ const App = (() => {
     tBadge = setInterval(() => refreshBadges(), 45000);
     api.touch();
     Bus.on("me", () => { paintMe(); if (presence) { try { presence.track({ id: ME.id, name: fullName(ME), color: ME.color || "#4a76a8", at: Date.now() }); } catch (e) {} } });
+    Bus.on("route", () => Icons.sweep());
     window.addEventListener("keydown", e => {
       const tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;

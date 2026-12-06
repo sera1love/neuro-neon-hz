@@ -339,3 +339,6 @@ body.night .modal-card .mh{color:#cfe0f2}
   .msg{max-width:88%}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.phone-box{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+#codeForm{margin-top:10px}
+#phoneReset{display:inline-block;margin-top:8px}

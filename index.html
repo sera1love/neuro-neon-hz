@@ -30,31 +30,41 @@
     <div class="auth-box">
       <div class="box-head"><span id="authTitle">Вход</span><a href="#" id="authSwap">регистрация</a></div>
       <div class="box-body">
-        <form id="authForm">
-          <label class="fld" id="nameFld" hidden><span>Как тебя звать</span><input id="aName" maxlength="24" autocomplete="nickname"></label>
-          <label class="fld"><span>Электронная почта</span><input id="aMail" type="email" autocomplete="email" required></label>
-          <label class="fld"><span>Пароль</span><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
-          <div class="auth-msg" id="authMsg" hidden></div>
-          <button class="btn-main" id="authGo" type="submit">Войти</button>
-        </form>
-        <div class="auth-sep"><span>или через сервис</span></div>
-        <div class="oauth">
-          <button type="button" class="btn-oauth g" data-p="google"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.6c2.1-2 3.5-4.9 3.5-8.4z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.6-2.8c-1 .7-2.3 1.1-4.3 1.1-3.3 0-6.1-2.2-7.1-5.2H1v2.9C3 21.3 7.2 24 12 24z"/><path fill="#FBBC05" d="M4.6 14.2c-.3-.8-.4-1.7-.4-2.6s.1-1.8.4-2.6V6.1H1C.4 7.6 0 9.3 0 11.6s.4 4 1 5.5l3.6-2.9z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.2-3.2C17.9 1.2 15.2 0 12 0 7.2 0 3 2.7 1 6.1l3.6 2.9C5.6 6.9 8.7 4.8 12 4.8z"/></svg>Google</button>
-          <button type="button" class="btn-oauth" data-p="github"><svg viewBox="0 0 24 24"><path fill="#24292f" d="M12 0C5.4 0 0 5.4 0 12c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6C20.6 21.8 24 17.3 24 12c0-6.6-5.4-12-12-12z"/></svg>GitHub</button>
-          <button type="button" class="btn-oauth" data-p="discord"><svg viewBox="0 0 24 24"><path fill="#5865F2" d="M20.3 4.4A19 19 0 0 0 15.6 3l-.4.7a14 14 0 0 1 4.1 1.3 13 13 0 0 0-11-.4l.4-1.6A19 19 0 0 0 3.7 4.4C.8 8.7 0 12.9.4 17a19 19 0 0 0 5.8 2.9l.7-1.2c-.7-.3-1.4-.6-2-1l.4-.3a13 13 0 0 0 11.4 0l.4.3c-.6.4-1.3.7-2 1l.7 1.2A19 19 0 0 0 23.6 17c.4-4.7-.7-8.9-3.3-12.6zM8.5 14.5c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3zm7 0c-1.1 0-2-1-2-2.3s.9-2.3 2-2.3 2 1 2 2.3-.9 2.3-2 2.3z"/></svg>Discord</button>
-        </div>
-        <div class="setup" id="setup" hidden>
-          <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ проекта (Project Settings → API), выполни <b>supabase/schema.sql</b> в SQL Editor и включи провайдеров в Authentication → Providers.</p>
-          <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
-          <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
-          <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
-        </div>
-        <a href="#" class="setup-link" id="cfgToggle">настроить подключение</a>
-      </div>
+        <div class="auth-box">
+  <div class="box-head"><span id="authTitle">Вход</span><a href="#" id="authSwap">регистрация</a></div>
+  <div class="box-body">
+    <form id="authForm">
+      <label class="fld" id="nameFld" hidden><span>Как тебя звать</span><input id="aName" maxlength="24" autocomplete="nickname"></label>
+      <label class="fld"><span>Электронная почта</span><input id="aMail" type="email" autocomplete="email" required></label>
+      <label class="fld"><span>Пароль</span><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="auth-msg" id="authMsg" hidden></div>
+      <button class="btn-main" id="authGo" type="submit">Войти</button>
+    </form>
+    <div class="auth-sep"><span>или</span></div>
+    <div class="oauth">
+      <button type="button" class="btn-oauth g" id="googleBtn"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.6c2.1-2 3.5-4.9 3.5-8.4z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.6-2.8c-1 .7-2.3 1.1-4.3 1.1-3.3 0-6.1-2.2-7.1-5.2H1v2.9C3 21.3 7.2 24 12 24z"/><path fill="#FBBC05" d="M4.6 14.2c-.3-.8-.4-1.7-.4-2.6s.1-1.8.4-2.6V6.1H1C.4 7.6 0 9.3 0 11.6s.4 4 1 5.5l3.6-2.9z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.2-3.2C17.9 1.2 15.2 0 12 0 7.2 0 3 2.7 1 6.1l3.6 2.9C5.6 6.9 8.7 4.8 12 4.8z"/></svg>Google</button>
+      <button type="button" class="btn-oauth" id="phoneToggle"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z"/></svg>Телефон</button>
     </div>
+    <div class="phone-box" id="phoneBox" hidden>
+      <form id="phoneForm">
+        <label class="fld"><span>Номер телефона</span><input id="aPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 123-45-67"></label>
+        <button class="btn-main" id="phoneSend" type="submit">Отправить код</button>
+      </form>
+      <form id="codeForm" hidden>
+        <label class="fld"><span>Код из SMS</span><input id="aCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
+        <button class="btn-main" id="phoneVerify" type="submit">Войти по коду</button>
+        <button type="button" class="link-btn" id="phoneReset">изменить номер / отправить ещё раз</button>
+      </form>
+    </div>
+    <div class="setup" id="setup" hidden>
+      <div class="setup-head">Подключение проекта Supabase</div>
+      <p>Вставь URL и anon-ключ проекта (Project Settings → API), выполни <b>supabase/schema.sql</b> в SQL Editor и включи провайдеров в Authentication → Providers.</p>
+      <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
+      <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
+      <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
+    </div>
+    <a href="#" class="setup-link" id="cfgToggle">настроить подключение</a>
   </div>
-  <div class="auth-foot wrap">ЛУГ · некоммерческая ностальгия · <span id="authYear"></span></div>
 </div>
 
 <div id="shell" class="shell" hidden>

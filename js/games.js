@@ -1,8 +1,9 @@
 const Games = (() => {
   const CATALOG = [
-    { k: "meadow", em: "✦", name: "Неоновый луг", room: "meadow", desc: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь." },
-    { k: "bottle", em: "🍾", name: "Бутылочка", room: "bottle", desc: "Та самая бутылочка из двора. Крутишь — она указывает на жертву, жертва берёт правду или задание. Можно играть компанией по ссылке, а можно подсадить ботов, они не филонят." },
-    { k: "slither", em: "🐍", name: "Слизарио", room: "slither", desc: "Неоновая арена на 340 искр. Ведёшь змейку мышью, жмёшь ускорение за собственную длину и подрезаешь чужаков. Врезался головой в чужое тело — рассыпался, но рекорд остаётся." }
+    { k: "meadow", em: "✦", name: "Неоновый луг", room: "meadow", unit: "★ ", desc: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь." },
+    { k: "bottle", em: "🍾", name: "Бутылочка", room: "bottle", unit: "★ ", desc: "Та самая бутылочка. Крутишь — горлышко указывает на человека, выбираешь ему действие из трёх, он принимает или уворачивается. Никакой правды на слово: всё происходит здесь и попадает в ленту. Копится очарование." },
+    { k: "cookie", em: "🍪", name: "Печенька", room: "cookie", unit: "🍪 ", desc: "Взбиваешь сливки и ловишь метку в зелёной зоне. Промахнулся — сливки шлёпаются на печеньку, и ты не проиграл, а выиграл: обязан её съесть. Съеденные печеньки и есть очки. Зона уже, метка быстрее каждый раунд." },
+    { k: "slither", em: "🐍", name: "Слизарио", room: "slither", unit: "длина ", desc: "Неоновая арена на 340 искр. Ведёшь змейку мышью, жмёшь ускорение за собственную длину и подрезаешь чужаков. Врезался головой в чужое тело — рассыпался, но рекорд остаётся." }
   ];
   const origTeardown = MG.teardown;
   let current = "meadow", mount = null;
@@ -19,8 +20,9 @@ const Games = (() => {
         const { data, error } = await SB.from("game_scores").select("*").eq("game", game).order("score", { ascending: false }).limit(15);
         if (error) throw error;
         const people = await profilesOf((data || []).map(r => r.user_id));
-        rows = (data || []).map(r => ({ id: r.user_id, p: people[r.user_id], v: r.score, note: game === "slither" ? "жертв " + int(r.meta && r.meta.kills, 0) : "" }));
+        rows = (data || []).map(r => ({ id: r.user_id, p: people[r.user_id], v: r.score, note: game === "slither" ? "жертв " + int(r.meta && r.meta.kills, 0) : game === "cookie" ? "раунд " + int(r.meta && r.meta.round, 1) : "принято " + int(r.meta && r.meta.done, 0) }));
       }
+      const unit = (CATALOG.find(c => c.k === game) || {}).unit || "";
       box.innerHTML = "";
       if (!rows.length) { box.append(h("div", { class: "empty", text: "Рекордов пока нет — будь первым." })); return; }
       rows.forEach((r, i) => box.append(h("div", { class: "gm-lb" }, [
@@ -28,7 +30,7 @@ const Games = (() => {
         h("img", { src: avatar(r.p, 26), alt: "" }),
         h("a", { class: "n", href: "#/user/" + r.id, text: fullName(r.p) }),
         h("span", { class: "small muted", text: r.note }),
-        h("span", { class: "v", text: (game === "bottle" ? "✔ " : game === "slither" ? "длина " : "★ ") + r.v })
+        h("span", { class: "v", text: unit + r.v })
       ])));
     } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "empty", text: dbErr(e) })); }
   }
@@ -36,6 +38,7 @@ const Games = (() => {
   function stopAll() {
     try { origTeardown(); } catch (e) {}
     try { Bottle.teardown(); } catch (e) {}
+    try { Cookie.teardown(); } catch (e) {}
     try { Slither.teardown(); } catch (e) {}
   }
 
@@ -44,6 +47,7 @@ const Games = (() => {
     if (!mount) return;
     if (k === "meadow") MG.start(room);
     else if (k === "bottle") Bottle.start(mount, room);
+    else if (k === "cookie") Cookie.start(mount, room);
     else Slither.start(mount, room);
     setTimeout(() => { try { mount.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 60);
   }
@@ -51,10 +55,7 @@ const Games = (() => {
   async function page(room) {
     const main = el("main");
     main.innerHTML = "";
-    if (room) {
-      const hit = CATALOG.find(c => room.indexOf(c.k) === 0 || room.indexOf(c.room) === 0);
-      if (hit) current = hit.k;
-    }
+    if (room) { const hit = CATALOG.find(c => room.indexOf(c.k) === 0); if (hit) current = hit.k; }
     const tabs = h("div", { class: "gm-tabs" });
     const hero = h("div", { class: "bx-body" });
     const lb = h("div", { class: "bx-body" });
@@ -94,7 +95,7 @@ const Games = (() => {
       tabs.append(b);
     });
     main.append(
-      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Игры луга", h("span", { class: "r" }, [h("span", { class: "small muted", text: "три штуки, все живые" })])]), tabs, hero]),
+      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Игры луга", h("span", { class: "r" }, [h("span", { class: "small muted", text: "четыре штуки, все живые" })])]), tabs, hero]),
       mount,
       h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Таблица рекордов", h("span", { class: "r" }, [h("button", { class: "link-btn", type: "button", text: "обновить", onclick: () => board(lb, current) })])]), lb])
     );

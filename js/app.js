@@ -1,6 +1,6 @@
 const App = (() => {
-  const NAV = [["profile", "Моя страница", "◉"], ["feed", "Новости", "≡"], ["im", "Мои сообщения", "✉"], ["friends", "Мои друзья", "☺"], ["photos", "Мои фотографии", "▣"], ["groups", "Мои группы", "❖"], ["games", "Игры", "✦"], ["settings", "Мои настройки", "⚙"]];
-  let route = "", badges = { im: 0, friends: 0 }, presence = null, live = null, started = false, searchTimer = 0, tTouch = 0, tBadge = 0;
+  const NAV = [["profile", "Моя страница", "◉"], ["feed", "Новости", "≡"], ["im", "Мои сообщения", "✉"], ["answers", "Мои ответы", "❔"], ["friends", "Мои друзья", "☺"], ["photos", "Мои фотографии", "▣"], ["groups", "Мои группы", "❖"], ["games", "Игры", "✦"], ["settings", "Мои настройки", "⚙"]];
+  let route = "", badges = { im: 0, friends: 0, answers: 0 }, presence = null, live = null, started = false, searchTimer = 0, tTouch = 0, tBadge = 0;
   function paintMe() {
     if (!ME) return;
     const a = el("topAvatar"); if (a) a.src = avatar(ME, 24);
@@ -31,12 +31,14 @@ const App = (() => {
   function setBadge(key, n) {
     badges[key] = Math.max(0, int(n, 0));
     paintNav();
-    document.title = (badges.im ? "(" + badges.im + ") " : "") + "ЛУГ — старая добрая сеть светляков";
+    const total = badges.im + badges.answers;
+    document.title = (total ? "(" + total + ") " : "") + "ЛУГ — старая добрая сеть светляков";
   }
   async function refreshBadges() {
     if (!ME) return;
     try { const msgs = await api.messages(300); setBadge("im", msgs.filter(m => m.sender !== ME.id && !m.read_at).length); } catch (e) {}
     try { const rows = await api.friendRows(); setBadge("friends", rows.filter(r => r.status === "pending" && r.requester !== ME.id).length); } catch (e) {}
+    try { setBadge("answers", await Answers.unread()); } catch (e) {}
   }
   function paintOnline() {
     const box = el("onlineList");
@@ -58,6 +60,7 @@ const App = (() => {
     const key = parts[0] || "profile", arg = parts[1] || "";
     const params = new URLSearchParams(query || "");
     route = path;
+    Bus.emit("route", path);
     try { Chat.teardown(); } catch (e) {}
     try { MG.teardown(); } catch (e) {}
     const res = el("gResults"); if (res) res.hidden = true;
@@ -71,6 +74,7 @@ const App = (() => {
       else if (key === "user") await Social.profilePage(arg);
       else if (key === "feed") await Social.feedPage();
       else if (key === "im") await Chat.page(arg);
+      else if (key === "answers") await Answers.page();
       else if (key === "friends") await Social.friendsPage();
       else if (key === "photos") await Social.photosPage();
       else if (key === "groups") await Social.groupsPage(null);
@@ -111,7 +115,7 @@ const App = (() => {
           box.innerHTML = "";
           if (!people.length && !gs.length) { box.append(h("div", { class: "empty", text: "Никого не нашли" })); return; }
           people.forEach(p => box.append(h("a", { href: "#/user/" + p.id, onclick: hide }, [h("img", { src: avatar(p, 26), alt: "" }), h("span", { text: fullName(p) }), h("span", { class: "k", text: ONLINE.has(p.id) ? "в сети" : "человек" })])));
-          gs.forEach(g => box.append(h("a", { href: "#/group/" + g.id, onclick: hide }, [h("div", { style: { width: "26px", height: "26px", borderRadius: "2px", background: g.tint, color: "#fff", display: "grid", placeItems: "center", fontWeight: "bold" }, text: g.name.charAt(0) }), h("span", { text: g.name }), h("span", { class: "k", text: "группа" })])));
+          gs.forEach(g => box.append(h("a", { href: "#/group/" + g.id, onclick: hide }, [h("div", { style: { width: "26px", height: "26px", borderRadius: "2px", background: g.tint, color: "#fff", display: "grid", placeItems: "center", fontWeight: "bold" }, text: g.mark || g.name.charAt(0) }), h("span", { text: g.name }), h("span", { class: "k", text: "группа" })])));
         } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "empty", text: dbErr(e) })); }
       }, 250);
     });
@@ -141,6 +145,8 @@ const App = (() => {
           if (p.new.sender !== ME.id) { setBadge("im", badges.im + 1); Ping.play(); }
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "friends" }, () => refreshBadges())
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "likes" }, () => { if (ME) refreshBadges(); })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "comments" }, () => { if (ME) refreshBadges(); })
         .subscribe();
     } catch (e) { live = null; }
   }

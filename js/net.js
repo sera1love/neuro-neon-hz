@@ -1,7 +1,7 @@
 class Emitter {
   constructor() { this._h = {}; }
   on(ev, fn) { (this._h[ev] = this._h[ev] || []).push(fn); return this; }
-  emit(ev, ...a) { (this._h[ev] || []).forEach(fn => { try { fn(...a); } catch (e) { console.error(e); } }); }
+  emit(ev, ...a) { (this._h[ev] || []).forEach(fn => { try { fn(...a); } catch (e) { console.error("[meadow]", ev, e); } }); }
 }
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -11,29 +11,28 @@ function loadScript(src) {
   });
 }
 const uid = p => p + Math.random().toString(36).slice(2, 10);
+const cleanProfile = p => ({ name: String(p && p.name || "Светляк").slice(0, 16), color: /^#[0-9a-fA-F]{6}$/.test(p && p.color) ? p.color : "#ffb703" });
 
 class SoloNet extends Emitter {
-  constructor(profile) { super(); this.profile = profile; this.selfId = uid("solo-"); this.hostId = this.selfId; this.dead = false; }
-  start() {
-    this.emit("status", "solo");
-    this.emit("roster", [{ id: this.selfId, name: this.profile.name, color: this.profile.color, joinedAt: Date.now() }]);
-  }
-  send(m) { queueMicrotask(() => { if (!this.dead) this.emit("msg", this.selfId, { ...m, from: this.selfId }); }); }
+  constructor(profile) { super(); this.profile = cleanProfile(profile); this.selfId = uid("solo-"); this.hostId = this.selfId; this.dead = false; }
+  start() { this.emit("status", "solo"); this.emit("roster", [{ id: this.selfId, name: this.profile.name, color: this.profile.color, joinedAt: Date.now() }]); }
+  send(m) { queueMicrotask(() => { if (!this.dead && m && typeof m === "object") this.emit("msg", this.selfId, { ...m, from: this.selfId }); }); }
   amHost() { return true; }
   destroy() { this.dead = true; }
 }
 
 class JavaNet extends Emitter {
-  constructor(url, profile) { super(); this.url = url; this.profile = profile; this.selfId = null; this.hostId = "server"; this.dead = false; this.retry = 0; }
+  constructor(url, profile) { super(); this.url = url; this.profile = cleanProfile(profile); this.selfId = null; this.hostId = "server"; this.dead = false; this.retry = 0; }
   start() { this.emit("status", "connecting"); this.connect(); }
   connect() {
     if (this.dead) return;
     try { this.ws = new WebSocket(this.url); } catch (e) { this.retrySoon(); return; }
-    this.ws.onopen = () => { this.retry = 0; this.ws.send(JSON.stringify({ t: "join", name: this.profile.name, color: this.profile.color })); };
+    this.ws.onopen = () => { this.retry = 0; try { this.ws.send(JSON.stringify({ t: "join", name: this.profile.name, color: this.profile.color })); } catch (e) {} };
     this.ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-      if (m.t === "you") { this.selfId = m.id; this.emit("seed", m.seed); this.emit("status", "online"); return; }
-      if (m.t === "roster") { this.emit("roster", m.p); return; }
+      if (!m || typeof m !== "object") return;
+      if (m.t === "you") { this.selfId = String(m.id || ""); this.emit("seed", int(m.seed, World.seed)); this.emit("status", "online"); return; }
+      if (m.t === "roster") { this.emit("roster", Array.isArray(m.p) ? m.p.filter(p => p && p.id) : []); return; }
       this.emit("msg", m.from || "server", m);
     };
     this.ws.onclose = () => { if (!this.dead) this.retrySoon(); };
@@ -52,7 +51,7 @@ class JavaNet extends Emitter {
 class SupabaseNet extends Emitter {
   constructor(cfg, profile) {
     super();
-    this.cfg = cfg; this.profile = profile;
+    this.cfg = cfg; this.profile = cleanProfile(profile);
     this.selfId = uid("u"); this.joinedAt = Date.now(); this.hostId = this.selfId;
     this.queue = []; this.subscribed = false; this.dead = false; this.retry = 0; this.reopening = false;
   }
@@ -66,9 +65,11 @@ class SupabaseNet extends Emitter {
   }
   open() {
     if (this.dead) return;
-    const ch = this.client.channel("meadow:" + (this.cfg.ROOM || "main"), { config: { broadcast: { self: true }, presence: { key: this.selfId } } });
+    let ch;
+    try { ch = this.client.channel("meadow:" + (this.cfg.ROOM || "main"), { config: { broadcast: { self: true }, presence: { key: this.selfId } } }); }
+    catch (e) { this.emit("fatal"); return; }
     this.ch = ch;
-    ch.on("broadcast", { event: "m" }, ({ payload }) => { if (payload && payload.from) this.emit("msg", payload.from, payload); });
+    ch.on("broadcast", { event: "m" }, ({ payload }) => { if (payload && typeof payload === "object" && payload.from) this.emit("msg", String(payload.from), payload); });
     ch.on("presence", { event: "sync" }, () => this.syncRoster());
     ch.subscribe(async st => {
       if (this.dead) return;
@@ -94,17 +95,18 @@ class SupabaseNet extends Emitter {
   }
   syncRoster() {
     let st = {};
-    try { st = this.ch.presenceState(); } catch (e) { return; }
+    try { st = this.ch.presenceState() || {}; } catch (e) { return; }
     const arr = [];
-    for (const k in st) { const m = st[k][0]; if (m && m.id) arr.push({ id: m.id, name: m.name, color: m.color, joinedAt: m.joinedAt || 0 }); }
+    for (const k in st) { const m = Array.isArray(st[k]) ? st[k][0] : null; if (m && m.id) arr.push({ id: String(m.id), name: String(m.name || "Светляк").slice(0, 16), color: /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color : "#b18cff", joinedAt: num(m.joinedAt, 0) }); }
     if (!arr.find(p => p.id === this.selfId)) arr.push({ id: this.selfId, name: this.profile.name, color: this.profile.color, joinedAt: this.joinedAt });
     arr.sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
     this.hostId = arr[0] ? arr[0].id : this.selfId;
     this.emit("roster", arr);
   }
   send(m) {
+    if (!m || typeof m !== "object") return;
     const payload = { ...m, from: this.selfId };
-    if (!this.subscribed) { this.queue.push(payload); return; }
+    if (!this.subscribed) { if (this.queue.length < 200) this.queue.push(payload); return; }
     try { this.ch.send({ type: "broadcast", event: "m", payload }); } catch (e) {}
   }
   flush() { this.queue.splice(0).forEach(p => { try { this.ch.send({ type: "broadcast", event: "m", payload: p }); } catch (e) {} }); }

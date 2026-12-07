@@ -1,10 +1,173 @@
 {
   "games": [
     {
+      "file": "Cactus_Mccoy.swf",
+      "title": "Cactus Mccoy",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Cactus_Mccoy2.swf",
+      "title": "Cactus Mccoy 2",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "car-eats-car-2-deluxe.swf",
+      "title": "Car eats car 2 deluxe",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "car-eats-car-3.swf",
+      "title": "Car eats car 3",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Final_Fantasy_Sonic_X6.swf",
+      "title": "Final Fantasy Sonic X6",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
       "file": "Fireboy & Watergirl - The Forest Temple.swf",
-      "title": "Fireboy & Watergirl: The Forest Temple",
+      "title": "Fireboy & Watergirl The Forest Temple",
       "desc": "Кооперативная головоломка: управляй двумя персонажами одновременно, решай загадки и собирай кристаллы.",
-      "cover": "https://example.com/cover.jpg"
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "FlashPlayerRu_17073.swf",
+      "title": "Mario",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Hobo.swf",
+      "title": "Hobo 1",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Hobo_3_wanted.swf",
+      "title": "Hobo 3",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Hobo_6_Hell.swf",
+      "title": "Hobo 6",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Hobo_7_heaven.swf",
+      "title": "Hobo 7",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "Hobo_Prison_Brawl.swf",
+      "title": "Hobo Prison",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "jacksmith-14015.swf",
+      "title": "Jacksmith",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "snail-bob-1.swf",
+      "title": "Snail bob 1",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "strike-force-kitty-last-stand.swf",
+      "title": "Strike force kitty last stand",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "strike-force-kitty-league.swf",
+      "title": "Strike force kitty league",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "super-mario-flash.swf",
+      "title": "Super mario",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "wheely.swf",
+      "title": "Wheely",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "wheely-2.swf",
+      "title": "Wheely 2",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "wheely-3.swf",
+      "title": "Wheely 3",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
+    },
+    {
+      "file": "wheely-4-time-travel-17687.swf",
+      "title": "Wheely 4",
+      "desc": "",
+      "width": 0,
+      "height": 0,
+      "cover": ""
     }
   ]
+}
 }

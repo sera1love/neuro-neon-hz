@@ -105,11 +105,19 @@ const Music = (() => {
   },
   applyAudio() {
     const muted = AudioBus.muted, vol = this.vol;
-    if (Core.ctx && Core.gain) { try { Core.gain.gain.setTargetAtTime(muted ? 0 : vol, Core.ctx.currentTime, .03); if (!muted && Core.ctx.state === "suspended") Core.ctx.resume(); } catch (e) {} }
-    if (this.aw) { this.aw.volume = 1; this.aw.muted = false; }
+  // WebAudio gain — мгновенно, не через setTargetAtTime
+    if (Core.ctx && Core.gain) {
+      try {
+        Core.gain.gain.value = muted ? 0 : vol;
+        if (!muted && Core.ctx.state === "suspended") Core.ctx.resume();
+      } catch (e) {}
+    }
+  // Direct audio elements
+    if (this.aw) { this.aw.volume = 1; this.aw.muted = muted; }
     if (this.ad) { this.ad.volume = muted ? 0 : vol; this.ad.muted = muted; }
+  // Активный элемент — явно
     if (this.active) {
-      if (this.active === this.aw) { this.aw.volume = 1; this.aw.muted = false; }
+      if (this.active === this.aw) { this.aw.volume = 1; this.aw.muted = muted; }
       else if (this.active === this.ad) { this.ad.volume = muted ? 0 : vol; this.ad.muted = muted; }
     }
   },

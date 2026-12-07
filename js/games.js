@@ -249,20 +249,53 @@ const Games = (() => {
   }
 
   function cardNode(def) {
-    const isSwf = def.kind === "swf";
-    const plays = isSwf ? int(swfPlays()["swf:" + def.file.toLowerCase()], 0) : null;
-    return h("div", { class: "gm-card", style: { "--tint": def.tint || "#4a76a8" } }, [
-      h("span", { class: "gm-kind" + (isSwf ? " flash" : ""), text: isSwf ? "FLASH" : "HTML5" }),
-      h("div", { class: "art" }, [isSwf ? h("span", { class: "gm-flashart", text: "SWF" }) : Icons.el(def.icon, "big")]),
-      h("h4", { text: def.title }),
-      h("p", { text: def.desc || (isSwf ? "Flash-игра из папки games/, идёт через эмулятор Ruffle прямо в браузере." : "") }),
-      h("div", { class: "meta" }, [
-        isSwf ? h("span", { text: "запусков: " + plays }) : null,
-        isSwf ? h("span", { class: "mono", text: def.file }) : null
-      ]),
-      h("button", { class: "btn pri", type: "button", onclick: () => openGame(def) }, [Icons.el("play"), " Играть"])
-    ]);
-  }
+  const isSwf = def.kind === "swf";
+  const plays = isSwf ? int(swfPlays()["swf:" + def.file.toLowerCase()], 0) : null;
+  const cover = def.cover || "";
+  const art = cover ? h("img", { class: "gm-cover", src: cover, alt: def.title }) : (isSwf ? h("span", { class: "gm-flashart", text: "SWF" }) : Icons.el(def.icon, "big"));
+  const card = h("div", { class: "gm-card", style: { "--tint": def.tint || "#4a76a8" } }, [
+    h("span", { class: "gm-kind" + (isSwf ? " flash" : ""), text: isSwf ? "FLASH" : "HTML5" }),
+    h("div", { class: "art" }, [art]),
+    h("h4", { text: def.title }),
+    h("p", { text: def.desc || (isSwf ? "Flash-игра из папки games/, идёт через эмулятор Ruffle прямо в браузере." : "") }),
+    h("div", { class: "meta" }, [
+      isSwf ? h("span", { text: "запусков: " + plays }) : null,
+      isSwf ? h("span", { class: "mono", text: def.file }) : null
+    ]),
+    h("div", { class: "row", style: { gap: "6px" } }, [
+      h("button", { class: "btn pri", type: "button", onclick: () => openGame(def) }, [Icons.el("play"), " Играть"]),
+      isSwf ? h("button", { class: "btn sm", type: "button", title: "Редактировать", onclick: () => editSwf(def) }, [Icons.el("edit")]) : null
+    ])
+  ]);
+  return card;
+}
+
+function editSwf(def) {
+  const title = h("input", { value: def.title, maxlength: "60" });
+  const desc = h("textarea", { maxlength: "200", style: { minHeight: "60px" } });
+  desc.value = def.desc || "";
+  const cover = h("input", { value: def.cover || "", maxlength: "400", placeholder: "https://…/cover.jpg" });
+  const save = h("button", { class: "btn pri", type: "button", text: "Сохранить" });
+  const body = h("div", { class: "gc-form" }, [
+    h("label", { class: "fld" }, [h("span", { text: "Название" }), title]),
+    h("label", { class: "fld" }, [h("span", { text: "Описание" }), desc]),
+    h("label", { class: "fld" }, [h("span", { text: "Обложка (URL картинки)" }), cover]),
+    h("p", { class: "small muted", text: "Изменения сохраняются локально и применяются сразу. Для постоянного хранения добавь поля в manifest.json." })
+  ]);
+  const close = modal("Редактировать: " + def.file, body, c => [h("button", { class: "btn", type: "button", text: "Отмена", onclick: c }), save]);
+  save.addEventListener("click", () => {
+    def.title = title.value.trim() || def.title;
+    def.desc = desc.value.trim();
+    def.cover = cover.value.trim();
+    const custom = Store.json("lug-swf-custom", {});
+    custom[def.file.toLowerCase()] = { title: def.title, desc: def.desc, cover: def.cover };
+    Store.setJson("lug-swf-custom", custom);
+    close();
+    paintCatalog();
+    toast("Сохранено", "ok");
+  });
+  setTimeout(() => title.focus(), 30);
+}
 
   function paintCatalog() {
     const grid = el("gmGrid");

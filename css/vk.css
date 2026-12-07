@@ -813,3 +813,9 @@ body.night .pl-badge.file{color:#cfe0f2}
 .mu-tag.file{background:var(--vk-x);color:#3b6289;border:1px solid var(--line)}
 body.night .mu-tag.file{color:#cfe0f2}
 @media (max-width:900px){.gm-art{width:64px;height:64px}.gm-art .ico{width:32px;height:32px;margin:-16px 0 0 -16px}}
+.pl-badge.bad,.mu-tag.bad{background:rgba(255,84,112,.16);color:var(--danger);border:1px solid rgba(255,84,112,.45)}
+body.night .pl-badge.bad,body.night .mu-tag.bad{color:#ff8a99}
+.mu-play.bad{background:linear-gradient(180deg,#f0b6ae,#d98a80);border-color:#c0655a;color:#4a120c}
+.mu-row.broken{border-left-color:var(--danger);background:linear-gradient(90deg,rgba(255,84,112,.08),transparent 55%)}
+.mu-warn{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;margin-bottom:8px;border-radius:4px;background:rgba(255,183,3,.12);border:1px solid rgba(255,183,3,.45);color:var(--ink);font-size:11.5px;line-height:1.55}
+.mu-warn .ico{width:16px;height:16px;margin-top:1px;color:var(--warn);flex:none}

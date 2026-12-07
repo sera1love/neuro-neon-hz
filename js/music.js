@@ -8,6 +8,7 @@ const Music = (() => {
   const provCls = t => t && t.provider === "archive" ? "arc" : isHttp(t && t.src) ? "url" : "bad";
   const toastGuard = {};
   const toastOnce = (k, t, c) => { const n = Date.now(); if (toastGuard[k] && n - toastGuard[k] < 5000) return; toastGuard[k] = n; toast(t, c); };
+  let dragQ = null;
 
   const AudioBus = {
     ctxs: new Set(), muted: Store.get("lug-mute", "0") === "1", timer: null,
@@ -36,7 +37,9 @@ const Music = (() => {
   };
 
   const Player = {
-    el: null, queue: [], index: -1, vol: clamp(parseFloat(Store.get("lug-vol", ".75")), 0, 1, .75),
+    el: null, queue: [], index: -1,
+    vol: clamp(parseFloat(Store.get("lug-vol", ".75")), 0, 1, .75),
+    rate: clamp(parseFloat(Store.get("lug-rate", "1")), .5, 2, 1),
     shuffle: Store.get("lug-shuffle", "0") === "1", repeat: Store.get("lug-repeat", "1") === "1",
     built: false, els: null, liked: new Set(), current: null, vizRaf: null, err: "",
     ensure() {
@@ -49,30 +52,34 @@ const Music = (() => {
       a.addEventListener("error", () => { this.err = "поток не открылся (ссылка мертва или источник закрыл доступ)"; this.paint(); });
       a.muted = AudioBus.muted;
       a.volume = this.vol;
+      a.playbackRate = this.rate;
       this.el = a;
       return a;
     },
     isPlaying() { return !!(this.el && !this.el.paused && !this.el.ended && this.el.readyState > 0); },
     position() { return this.el && isFinite(this.el.currentTime) ? this.el.currentTime : 0; },
     duration() { if (this.el && isFinite(this.el.duration) && this.el.duration > 0) return this.el.duration; return this.current ? num(this.current.duration, 0) : 0; },
-    setQueue(list, id) { this.queue = list.slice(); const i = this.queue.findIndex(t => t.id === id); this.index = i >= 0 ? i : 0; },
+    setQueue(list, id) { this.queue = list.slice(); const i = this.queue.findIndex(t => t.id === id); this.index = i >= 0 ? i : 0; this.paintQueue(); },
     pause() { if (this.el) { try { this.el.pause(); } catch (e) {} } this.paint(); },
     async playTrack(t, queue) {
       if (!t) return;
       if (!isHttp(t.src)) { toastOnce("nourl", "У «" + t.title + "» нет внешней ссылки. Открой карточку и вставь ссылку на mp3.", "warn"); return; }
       if (queue) this.setQueue(queue, t.id);
-      else if (!this.queue.some(x => x.id === t.id)) { this.queue = [t]; this.index = 0; }
+      else if (!this.queue.some(x => x.id === t.id)) { this.queue.push(t); this.index = this.queue.length - 1; this.paintQueue(); }
       else this.index = this.queue.findIndex(x => x.id === t.id);
       this.current = t;
       const a = this.ensure();
       if (AudioBus.muted) { AudioBus.muted = false; AudioBus.apply(); }
       a.muted = false;
       a.volume = this.vol;
+      a.playbackRate = this.rate;
       if (a.getAttribute("data-src") !== t.src) { a.src = t.src; a.setAttribute("data-src", t.src); }
       try { await a.play(); } catch (e) { toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
       Store.set("lug-last", String(t.id));
       Store.set("lug-playing", "1");
+      this.show();
       this.paint();
+      this.paintQueue();
       if (t.id > 0) { SB.rpc("bump_plays", { tid: t.id }).then(() => {}).catch(() => {}); t.plays = int(t.plays, 0) + 1; Bus.emit("tracks"); }
       try { const { data } = await SB.from("track_likes").select("track_id").eq("user_id", ME.id); this.liked = new Set((data || []).map(x => x.track_id)); this.paint(); } catch (e) {}
     },
@@ -91,6 +98,74 @@ const Music = (() => {
     },
     onEnded() { if (this.repeat && this.current) { const a = this.ensure(); a.currentTime = 0; a.play().catch(() => {}); } else this.step(1); },
     seek(f) { const a = this.ensure(), d = this.duration(); if (d) { try { a.currentTime = clamp(num(f, 0), 0, 1) * d; } catch (e) {} } },
+    toggleQueue() {
+      const d = this.els;
+      if (!d) return;
+      d.settBox.hidden = true;
+      d.queueBox.hidden = !d.queueBox.hidden;
+      if (!d.queueBox.hidden) this.paintQueue();
+    },
+    toggleSett() {
+      const d = this.els;
+      if (!d) return;
+      d.queueBox.hidden = true;
+      d.settBox.hidden = !d.settBox.hidden;
+      if (!d.settBox.hidden) this.paintSett();
+    },
+    paintQueue() {
+      const d = this.els;
+      if (!d || !d.queueBox) return;
+      const box = d.queueBox;
+      box.innerHTML = "";
+      box.append(h("div", { class: "plq-head" }, [
+        h("span", { text: "Очередь · " + this.queue.length }),
+        h("button", { class: "link-btn", type: "button", text: "очистить", onclick: () => { this.queue = []; this.index = -1; this.paintQueue(); } })
+      ]));
+      const ul = h("ul", { class: "plq-list" });
+      if (!this.queue.length) ul.append(h("li", { class: "empty", style: { padding: "10px" }, text: "Очередь пуста — добавь треки из списка выше" }));
+      this.queue.forEach((t, i) => {
+        const li = h("li", { class: this.current && this.current.id === t.id && this.isPlaying() ? "on" : "", draggable: "true" }, [
+          h("span", { class: "plq-n mono", text: String(i + 1) }),
+          h("button", { class: "plq-t", type: "button", text: t.title, title: t.title, onclick: () => this.playTrack(t) }),
+          h("span", { class: "plq-a", text: t.artist }),
+          h("button", { class: "plq-x", type: "button", text: "×", title: "Убрать из очереди", onclick: () => { this.queue.splice(i, 1); if (this.index >= i) this.index = Math.max(0, this.index - 1); this.paintQueue(); } })
+        ]);
+        li.addEventListener("dragstart", () => { dragQ = i; });
+        li.addEventListener("dragend", () => { dragQ = null; });
+        li.addEventListener("dragover", e => e.preventDefault());
+        li.addEventListener("drop", e => {
+          e.preventDefault();
+          if (dragQ == null || dragQ === i) return;
+          this.queue.splice(i, 0, this.queue.splice(dragQ, 1)[0]);
+          dragQ = null;
+          if (this.current) this.index = this.queue.findIndex(x => x.id === this.current.id);
+          this.paintQueue();
+        });
+        ul.append(li);
+      });
+      box.append(ul);
+    },
+    paintSett() {
+      const d = this.els;
+      if (!d || !d.settBox) return;
+      const box = d.settBox;
+      box.innerHTML = "";
+      const speed = h("select", {}, [["0.5", "0.5×"], ["0.75", "0.75×"], ["1", "1×"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["2", "2×"]].map(([v, l]) => h("option", { value: v, text: l })));
+      speed.value = String(this.rate);
+      speed.addEventListener("change", () => { this.rate = clamp(parseFloat(speed.value), .5, 2, 1); Store.set("lug-rate", String(this.rate)); if (this.el) this.el.playbackRate = this.rate; });
+      const vol = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(this.vol * 100)) });
+      vol.addEventListener("input", () => { this.vol = clamp(vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); if (this.el && !AudioBus.muted) this.el.volume = this.vol; });
+      const rep = h("button", { class: "btn sm" + (this.repeat ? " pri" : ""), type: "button", text: this.repeat ? "повтор: вкл" : "повтор: выкл" });
+      rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); this.paintSett(); });
+      const shf = h("button", { class: "btn sm" + (this.shuffle ? " pri" : ""), type: "button", text: this.shuffle ? "вперемешку: вкл" : "вперемешку: выкл" });
+      shf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); this.paintSett(); });
+      box.append(
+        h("div", { class: "pls-row" }, [h("span", { text: "Скорость потока" }), speed]),
+        h("div", { class: "pls-row" }, [h("span", { text: "Громкость" }), vol]),
+        h("div", { class: "pls-row" }, [h("span", { text: "Режимы" }), h("span", { class: "row", style: { gap: "6px" } }, [rep, shf])]),
+        h("p", { class: "small muted", style: { lineHeight: "1.55", marginTop: "4px" }, text: "Плеер стримит напрямую с источника: скорость и громкость применяются к потоку на лету, файлы у нас не хранятся и не изменяются." })
+      );
+    },
     fakeSpec(t) {
       const a = new Uint8Array(256);
       for (let i = 0; i < 256; i++) { const x = i / 256; a[i] = clamp(150 * (1 - x) * (.5 + .5 * Math.sin(t * 4.6 + x * 19)) + 42 * Math.sin(t * 2.3 + i * .6) + 55, 0, 255); }
@@ -127,24 +202,28 @@ const Music = (() => {
       d.art = h("div", { class: "pl-art" }, [h("i")]);
       d.badge = h("span", { class: "pl-badge url", text: "" });
       d.title = h("div", { class: "pl-t", text: "Ничего не играет" });
-      d.artist = h("div", { class: "pl-a", text: "музыка приходит по внешним ссылкам, у нас хранятся только названия" });
+      d.artist = h("div", { class: "pl-a", text: "выбери трек в списке — плеер всегда под рукой" });
       d.cur = h("span", { class: "pl-time mono", text: "0:00" });
       d.seek = h("input", { class: "pl-seek", type: "range", min: "0", max: "1000", value: "0" });
       d.dur = h("span", { class: "pl-time mono", text: "0:00" });
       d.viz = h("canvas", { class: "pl-viz" });
       d.like = h("button", { class: "pl-btn", type: "button", title: "Мне нравится" }, [Icons.el("like")]);
+      d.queue = h("button", { class: "pl-btn sm", type: "button", title: "Очередь", text: "≡" });
+      d.sett = h("button", { class: "pl-btn sm", type: "button", title: "Настройки звука" }, [Icons.el("gear")]);
       d.shuf = h("button", { class: "pl-btn sm", type: "button", title: "Перемешать", text: "S" });
       d.rep = h("button", { class: "pl-btn sm", type: "button", title: "Повторять", text: "R" });
       d.vol = h("input", { class: "pl-vol", type: "range", min: "0", max: "100", value: String(Math.round(this.vol * 100)), title: "Громкость" });
       d.open = h("a", { class: "pl-btn sm", href: "#/music", title: "Все аудиозаписи" }, [Icons.el("menu")]);
-      d.close = h("button", { class: "pl-btn sm", type: "button", title: "Скрыть плеер" }, [Icons.el("close")]);
-      d.root = h("div", { class: "player" }, [h("div", { class: "pl-wrap wrap" }, [
+      d.close = h("button", { class: "pl-btn sm", type: "button", title: "Скрыть плеер", text: "×" });
+      d.queueBox = h("div", { class: "pl-queue", hidden: true });
+      d.settBox = h("div", { class: "pl-sett", hidden: true });
+      d.root = h("div", { class: "player" }, [d.queueBox, d.settBox, h("div", { class: "pl-wrap wrap" }, [
         h("div", { class: "pl-ctrl" }, [d.prev, d.play, d.next]),
         d.art,
         h("div", { class: "pl-meta" }, [h("div", { class: "pl-trow" }, [d.title, d.badge]), d.artist]),
         h("div", { class: "pl-line" }, [d.cur, d.seek, d.dur]),
         d.viz,
-        h("div", { class: "pl-extra" }, [d.like, d.shuf, d.rep, d.vol, d.open, d.close])
+        h("div", { class: "pl-extra" }, [d.like, d.queue, d.sett, d.shuf, d.rep, d.vol, d.open, d.close])
       ])]);
       host.append(d.root);
       this.built = true;
@@ -152,14 +231,23 @@ const Music = (() => {
       d.prev.addEventListener("click", () => this.step(-1));
       d.next.addEventListener("click", () => this.step(1));
       d.seek.addEventListener("input", () => this.seek(d.seek.value / 1000));
-      d.vol.addEventListener("input", () => { this.vol = clamp(d.vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); const a = this.el; if (a && !AudioBus.muted) a.volume = this.vol; });
+      d.vol.addEventListener("input", () => { this.vol = clamp(d.vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); if (this.el && !AudioBus.muted) this.el.volume = this.vol; });
       d.shuf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); });
       d.rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); });
       d.like.addEventListener("click", () => this.current && this.current.id > 0 && toggleLike(this.current, () => this.paint()));
-      d.close.addEventListener("click", () => { this.pause(); d.root.hidden = true; document.body.classList.remove("playing"); Store.set("lug-playing", "0"); });
+      d.queue.addEventListener("click", () => this.toggleQueue());
+      d.sett.addEventListener("click", () => this.toggleSett());
+      d.close.addEventListener("click", () => { this.pause(); d.root.hidden = true; d.queueBox.hidden = true; d.settBox.hidden = true; document.body.classList.remove("playerbar"); Store.set("lug-playing", "0"); });
+      document.addEventListener("click", e => {
+        if (!d.queueBox.hidden && !d.queueBox.contains(e.target) && e.target !== d.queue && !d.queue.contains(e.target)) d.queueBox.hidden = true;
+        if (!d.settBox.hidden && !d.settBox.contains(e.target) && e.target !== d.sett && !d.sett.contains(e.target)) d.settBox.hidden = true;
+      });
       this.paint();
     },
-    show() { this.build(); if (this.els) { this.els.root.hidden = false; document.body.classList.add("playing"); } },
+    show() {
+      this.build();
+      if (this.els) { this.els.root.hidden = false; document.body.classList.add("playerbar"); }
+    },
     paint() {
       if (!this.built) return;
       const d = this.els, t = this.current;
@@ -168,13 +256,13 @@ const Music = (() => {
       d.play.appendChild(Icons.el(playing ? "pause" : "play"));
       d.play.classList.toggle("on", playing);
       d.title.textContent = t ? t.title : "Ничего не играет";
-      d.artist.textContent = t ? t.artist + (this.err ? " · " + this.err : "") : "музыка приходит по внешним ссылкам, у нас хранятся только названия";
+      d.artist.textContent = t ? t.artist + (this.err ? " · " + this.err : "") : "выбери трек в списке — плеер всегда под рукой";
       d.badge.textContent = t ? provOf(t) : "";
       d.badge.hidden = !t;
       d.badge.className = "pl-badge " + (t ? provCls(t) : "url");
       d.like.innerHTML = "";
       d.like.appendChild(Icons.el("like"));
-      d.like.classList.toggle("liked", !!(t && this.liked.has(t.id)));
+      d.like.classList.toggle("liked", !!(t && t.id > 0 && this.liked.has(t.id)));
       d.dur.textContent = t ? mmss(this.duration()) : "0:00";
       d.shuf.classList.toggle("on", this.shuffle);
       d.rep.classList.toggle("on", this.repeat);
@@ -317,8 +405,8 @@ const Music = (() => {
       go.disabled = true;
       status.textContent = "проверяю поток…";
       const p = await probe(u);
-      if (!p.ok) { status.textContent = "Поток не открылся: ссылка мертва, закрыта CORS-политикой источника или это не аудио."; go.disabled = false; return; }
-      const t = title.value.trim() || u.split("/").pop() || "Без названия";
+      if (!p.ok) { status.textContent = "Поток не открылся: ссылка мертва, закрыта политикой источника или это не аудио."; go.disabled = false; return; }
+      const t = title.value.trim() || decodeURIComponent(u.split("/").pop() || "Без названия");
       try {
         await addTrack({ owner: ME.id, title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), src: u, provider: "url", external_id: "", duration: p.dur, recipe: {} }, true);
         toast("Запись добавлена и играет", "ok");
@@ -424,7 +512,7 @@ const Music = (() => {
         if (error) throw error;
         const i = rows.findIndex(x => x.id === existing.id);
         if (i >= 0) rows[i] = { ...rows[i], ...data };
-        if (Player.current && Player.current.id === existing.id) { Player.current.src = data.src; Player.el && Player.el.removeAttribute("data-src"); }
+        if (Player.current && Player.current.id === existing.id) { Player.current.src = data.src; if (Player.el) Player.el.removeAttribute("data-src"); }
         toast("Запись обновлена", "ok");
         close(); refresh();
       } catch (e) { fail(e, "Не сохранилось"); save.disabled = false; }
@@ -483,7 +571,7 @@ const Music = (() => {
         h("tr", {}, [h("td", { text: "Добавил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
       has ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть поток в новой вкладке" })]) : h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)" }, text: "Запись без ссылки: вставь её через «Изменить» или удали строку." }),
-      h("p", { class: "small muted", style: { marginTop: "8px", lineHeight: "1.6" }, text: "Файлы не хранятся в ЛУГе: плеер стримит напрямую с источника, а у нас лежат только метаданные. Если источник умрёт — запись покажет ошибку и её можно будет перепривязать на другую ссылку." }),
+      h("p", { class: "small muted", style: { marginTop: "8px", lineHeight: "1.6" }, text: "Файлы не хранятся в ЛУГе: плеер стримит напрямую с источника, а у нас лежат только метаданные. Если источник умрёт — запись покажет ошибку и её можно перепривязать на другую ссылку." }),
       h("div", { class: "row", style: { marginTop: "12px" } }, [
         has ? h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]) : null,
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
@@ -511,7 +599,7 @@ const Music = (() => {
 
   async function diag() {
     const out = [];
-    out.push({ ok: (window.LUG_BUILD || "") === "r10", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
+    out.push({ ok: (window.LUG_BUILD || "") === "r11", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
     let arc = true, amsg = "";
     try { const r = await fetch(ARC_SEARCH + "?q=mediatype:(audio)&rows=1&output=json"); if (!r.ok) { arc = false; amsg = "HTTP " + r.status; } }
     catch (e) { arc = false; amsg = String(e && e.message || e); }
@@ -565,8 +653,8 @@ const Music = (() => {
         like.addEventListener("click", () => toggleLike(t, paint));
         const nameBtn = h("button", { class: "mu-name", type: "button", text: t.title });
         nameBtn.addEventListener("click", () => drawer(t, paint));
-        const row = h("div", { class: "mu-row" + (active ? " active" : ""), "data-id": String(t.id) }, [
-          h("span", { class: "mu-grip", text: view.sort === "custom" ? "=" : "" }),
+        const row = h("div", { class: "mu-row" + (active ? " active" : ""), "data-id": String(t.id), draggable: "true" }, [
+          h("span", { class: "mu-grip", text: "=" }),
           playBtn,
           h("span", { class: "mu-n mono", text: String(i + 1) }),
           h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") })]),
@@ -577,24 +665,24 @@ const Music = (() => {
           t.owner === ME.id ? h("button", { class: "btn sm", type: "button", title: "Изменить", onclick: () => editor(t, paint) }, [Icons.el("edit")]) : null,
           t.owner === ME.id ? h("button", { class: "btn dgr sm", type: "button", title: "Удалить", onclick: () => removeTrack(t, paint) }, [Icons.el("trash")]) : null
         ]);
-        if (view.sort === "custom") {
-          row.draggable = true;
-          row.addEventListener("dragstart", () => { dragId = t.id; row.classList.add("drag"); });
-          row.addEventListener("dragend", () => { dragId = null; row.classList.remove("drag"); });
-          row.addEventListener("dragover", e => { e.preventDefault(); row.classList.add("over"); });
-          row.addEventListener("dragleave", () => row.classList.remove("over"));
-          row.addEventListener("drop", e => {
-            e.preventDefault(); row.classList.remove("over");
-            if (dragId == null || dragId === t.id) return;
-            const ids = visible().map(x => x.id);
-            const from = ids.indexOf(dragId), to = ids.indexOf(t.id);
-            ids.splice(to, 0, ids.splice(from, 1)[0]);
-            setOrder(ids); paint();
-          });
-        }
+        row.addEventListener("dragstart", e => {
+          if (view.sort !== "custom") { e.preventDefault(); toastOnce("drag", "Перетаскивание работает в сортировке «Мой порядок» — переключи её в списке выше", "warn"); return; }
+          dragId = t.id; row.classList.add("drag");
+        });
+        row.addEventListener("dragend", () => { dragId = null; row.classList.remove("drag"); });
+        row.addEventListener("dragover", e => { if (view.sort === "custom") { e.preventDefault(); row.classList.add("over"); } });
+        row.addEventListener("dragleave", () => row.classList.remove("over"));
+        row.addEventListener("drop", e => {
+          e.preventDefault(); row.classList.remove("over");
+          if (view.sort !== "custom" || dragId == null || dragId === t.id) return;
+          const ids = visible().map(x => x.id);
+          const from = ids.indexOf(dragId), to = ids.indexOf(t.id);
+          ids.splice(to, 0, ids.splice(from, 1)[0]);
+          setOrder(ids); paint();
+        });
         list.append(row);
       });
-      paintUndo(); Player.paint(); Icons.sweep(list);
+      paintUndo(); Player.paint(); Player.paintQueue(); Icons.sweep(list);
     };
     const paintUndo = () => {
       undo.innerHTML = "";
@@ -615,10 +703,12 @@ const Music = (() => {
     addArc.addEventListener("click", () => archiveModal(paint));
     reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); paintDiag(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
     try { rows = await fetchRows(); } catch (e) { list.innerHTML = ""; list.append(h("div", { class: "empty", text: dbErr(e) })); return; }
-    Player.setQueue(visible().filter(t => isHttp(t.src)), Player.current ? Player.current.id : (visible()[0] || {}).id);
+    Player.show();
+    Player.setQueue(visible().filter(t => isHttp(t.src)), Player.current ? Player.current.id : undefined);
     paint();
     paintDiag();
     paintBig(null);
+    if (Player.isPlaying()) Player.startViz();
     pageOff.push(Bus.on("tracks", () => { if (list.isConnected) paint(); }));
     pageOff.push(Bus.on("undo-music", paintUndo));
   }
@@ -632,7 +722,7 @@ const Music = (() => {
   async function boot() {
     AudioBus.start();
     Player.build();
-    if (Player.els) Player.els.root.hidden = true;
+    Player.show();
     try {
       const last = int(Store.get("lug-last", "0"), 0);
       if (!last) return;
@@ -641,8 +731,8 @@ const Music = (() => {
       Player.current = data;
       Player.queue = [data];
       Player.index = 0;
-      Player.show();
       Player.paint();
+      Player.paintQueue();
       if (Store.get("lug-playing", "0") === "1") {
         const go = () => { Player.playTrack(data); window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
         window.addEventListener("pointerdown", go, { once: true });

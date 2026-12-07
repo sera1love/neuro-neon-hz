@@ -10,6 +10,26 @@ const Music = (() => {
   const toastOnce = (k, t, c) => { const n = Date.now(); if (toastGuard[k] && n - toastGuard[k] < 5000) return; toastGuard[k] = n; toast(t, c); };
   let dragQ = null;
 
+  const Core = {
+    ctx: null, gain: null, analyser: null, node: null,
+    ensure() {
+      if (this.ctx) return true;
+      try {
+        const A = window.AudioContext || window.webkitAudioContext;
+        if (!A) return false;
+        this.ctx = new A();
+        this.gain = this.ctx.createGain();
+        this.gain.gain.value = AudioBus.muted ? 0 : Player.vol;
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 512;
+        this.analyser.smoothingTimeConstant = .8;
+        this.gain.connect(this.analyser);
+        this.analyser.connect(this.ctx.destination);
+        return true;
+      } catch (e) { this.ctx = null; return false; }
+    }
+  };
+
   const AudioBus = {
     ctxs: new Set(), muted: Store.get("lug-mute", "0") === "1", timer: null,
     patch() {
@@ -22,7 +42,7 @@ const Music = (() => {
     },
     apply() {
       this.ctxs.forEach(c => { try { this.muted ? c.suspend() : c.resume(); } catch (e) {} });
-      if (Player.el) { Player.el.muted = this.muted; if (!this.muted) Player.el.volume = clamp(Player.vol, 0, 1); }
+      Player.applyAudio();
       const b = el("globalSound");
       if (b) { Icons.set(b, this.muted ? "sndOff" : "sndOn"); b.classList.toggle("off", this.muted); b.title = this.muted ? "Звук выключен — включить" : "Звук включён — выключить всё"; }
     },
@@ -30,41 +50,71 @@ const Music = (() => {
     start() {
       this.patch();
       clearInterval(this.timer);
-      this.timer = setInterval(() => { if (this.muted) { this.ctxs.forEach(c => { try { if (c.state === "running") c.suspend(); } catch (e) {} }); if (Player.el) Player.el.muted = true; } }, 900);
+      this.timer = setInterval(() => { if (this.muted) { this.ctxs.forEach(c => { try { if (c.state === "running") c.suspend(); } catch (e) {} }); if (Player.ad) Player.ad.muted = true; } }, 900);
       const b = el("globalSound");
       if (b) { b.hidden = false; Icons.set(b, this.muted ? "sndOff" : "sndOn"); b.classList.toggle("off", this.muted); b.onclick = () => this.toggle(); }
     }
   };
 
+  const corsCache = new Map();
+  async function corsSafe(url) {
+    let origin = "";
+    try { origin = new URL(url).origin; } catch (e) { return false; }
+    if (corsCache.has(origin)) return corsCache.get(origin);
+    let ok = false;
+    try {
+      const r = await fetch(url, { method: "HEAD", mode: "cors" });
+      ok = r.ok || r.status === 405 || r.status === 416;
+      if (!ok) {
+        const r2 = await fetch(url, { method: "GET", mode: "cors", headers: { Range: "bytes=0-1" } });
+        ok = r2.ok || r2.status === 206;
+        r2.body && r2.body.cancel && r2.body.cancel().catch(() => {});
+      }
+    } catch (e) { ok = false; }
+    corsCache.set(origin, ok);
+    return ok;
+  }
+
   const Player = {
-    el: null, queue: [], index: -1,
+    aw: null, ad: null, active: null, srcNode: null, freq: new Uint8Array(256),
+    queue: [], index: -1,
     vol: clamp(parseFloat(Store.get("lug-vol", "1")), 0, 1, 1),
     rate: clamp(parseFloat(Store.get("lug-rate", "1")), .5, 2, 1),
     shuffle: Store.get("lug-shuffle", "0") === "1", repeat: Store.get("lug-repeat", "1") === "1",
-    built: false, els: null, liked: new Set(), current: null, err: "", buf: false,
-    raf: 0, loopOn: false, wasPlaying: false,
-    ensure() {
-      if (this.el) return this.el;
-      const a = new Audio();
-      a.preload = "auto";
-      a.addEventListener("play", () => { this.err = ""; this.buf = false; this.paint(); });
-      a.addEventListener("pause", () => { this.buf = false; this.paint(); });
-      a.addEventListener("ended", () => { this.paint(); this.onEnded(); });
-      a.addEventListener("waiting", () => { this.buf = true; this.paint(); });
-      a.addEventListener("playing", () => { this.buf = false; this.paint(); });
-      a.addEventListener("canplay", () => { this.buf = false; this.paint(); });
-      a.addEventListener("error", () => { this.err = "поток не открылся (ссылка мертва или источник закрыл доступ)"; this.buf = false; this.paint(); });
-      a.muted = AudioBus.muted;
-      a.volume = this.vol;
-      a.playbackRate = this.rate;
-      this.el = a;
-      return a;
+    built: false, els: null, liked: new Set(), current: null, err: "", buf: false, realSpec: false,
+    raf: 0, loopOn: false, wasPlaying: false, session: null,
+    bindEl(a) {
+      a.addEventListener("play", () => { if (this.active === a) { this.err = ""; this.buf = false; this.paint(); } });
+      a.addEventListener("pause", () => { if (this.active === a) { this.buf = false; this.paint(); } });
+      a.addEventListener("ended", () => { if (this.active === a) { this.paint(); this.onEnded(); } });
+      a.addEventListener("waiting", () => { if (this.active === a) { this.buf = true; this.paint(); } });
+      a.addEventListener("playing", () => { if (this.active === a) { this.buf = false; this.paint(); } });
+      a.addEventListener("canplay", () => { if (this.active === a) { this.buf = false; this.paint(); } });
+      a.addEventListener("error", () => { if (this.active === a) { this.err = "поток не открылся (ссылка мертва или источник закрыл доступ)"; this.buf = false; this.paint(); } });
     },
-    isPlaying() { return !!(this.el && !this.el.paused && !this.el.ended && this.el.readyState > 0); },
-    position() { return this.el && isFinite(this.el.currentTime) ? this.el.currentTime : 0; },
-    duration() { if (this.el && isFinite(this.el.duration) && this.el.duration > 0) return this.el.duration; return this.current ? num(this.current.duration, 0) : 0; },
+    ensureWeb() {
+      if (!this.aw) { this.aw = new Audio(); this.aw.preload = "auto"; this.bindEl(this.aw); }
+      if (Core.ensure() && !this.srcNode) {
+        try { this.srcNode = Core.ctx.createMediaElementSource(this.aw); this.srcNode.connect(Core.gain); } catch (e) { this.srcNode = null; }
+      }
+      return this.aw;
+    },
+    ensureDirect() {
+      if (!this.ad) { this.ad = new Audio(); this.ad.preload = "auto"; this.bindEl(this.ad); }
+      return this.ad;
+    },
+    applyAudio() {
+      const muted = AudioBus.muted, vol = this.vol;
+      if (Core.ctx && Core.gain) { try { Core.gain.gain.setTargetAtTime(muted ? 0 : vol, Core.ctx.currentTime, .03); if (!muted && Core.ctx.state === "suspended") Core.ctx.resume(); } catch (e) {} }
+      if (this.aw) { this.aw.volume = 1; this.aw.muted = false; }
+      if (this.ad) { this.ad.volume = muted ? 0 : vol; this.ad.muted = muted; }
+    },
+    isPlaying() { const a = this.active; return !!(a && !a.paused && !a.ended && a.readyState > 0); },
+    position() { const a = this.active; return a && isFinite(a.currentTime) ? a.currentTime : 0; },
+    duration() { const a = this.active; if (a && isFinite(a.duration) && a.duration > 0) return a.duration; return this.current ? num(this.current.duration, 0) : 0; },
     setQueue(list, id) { this.queue = list.slice(); const i = id == null ? -1 : this.queue.findIndex(t => t.id === id); this.index = i >= 0 ? i : 0; this.paintQueue(); },
-    pause() { if (this.el) { try { this.el.pause(); } catch (e) {} } this.paint(); },
+    pause() { if (this.active) { try { this.active.pause(); } catch (e) {} } this.paint(); },
+    pauseAll() { [this.aw, this.ad].forEach(a => { if (a) { try { a.pause(); } catch (e) {} } }); this.paint(); },
     async playTrack(t, queue) {
       if (!t) return;
       if (!isHttp(t.src)) { toastOnce("nourl", "У «" + t.title + "» нет внешней ссылки. Открой карточку и вставь ссылку на mp3.", "warn"); return; }
@@ -73,21 +123,33 @@ const Music = (() => {
       else this.index = this.queue.findIndex(x => x.id === t.id);
       this.current = t;
       this.err = ""; this.buf = true;
-      const a = this.ensure();
+      const safe = await corsSafe(t.src);
+      this.realSpec = safe;
+      const a = safe ? this.ensureWeb() : this.ensureDirect();
+      const other = safe ? this.ad : this.aw;
+      if (other) { try { other.pause(); } catch (e) {} }
+      this.active = a;
       if (AudioBus.muted) { AudioBus.muted = false; AudioBus.apply(); }
-      a.muted = false;
-      a.volume = this.vol;
-      a.playbackRate = this.rate;
+      if (safe) a.crossOrigin = "anonymous"; else a.removeAttribute("crossorigin");
       if (a.getAttribute("data-src") !== t.src) { a.src = t.src; a.setAttribute("data-src", t.src); }
+      a.playbackRate = this.rate;
+      this.applyAudio();
       this.show();
       this.startLoop();
+      this.session = { id: t.id, acc: 0, last: 0, counted: false };
       try { await a.play(); this.buf = false; } catch (e) { this.buf = false; toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
       Store.set("lug-last", String(t.id));
       Store.set("lug-playing", "1");
       this.paint();
       this.paintQueue();
-      if (t.id > 0) { SB.rpc("bump_plays", { tid: t.id }).then(() => {}).catch(() => {}); t.plays = int(t.plays, 0) + 1; Bus.emit("tracks"); }
       try { const { data } = await SB.from("track_likes").select("track_id").eq("user_id", ME.id); this.liked = new Set((data || []).map(x => x.track_id)); this.paint(); } catch (e) {}
+    },
+    countPlay() {
+      const t = this.current;
+      if (!t || t.id <= 0) return;
+      SB.rpc("bump_plays", { tid: t.id }).then(() => {}).catch(() => {});
+      t.plays = int(t.plays, 0) + 1;
+      Bus.emit("tracks");
     },
     toggle() {
       if (!this.current) { if (this.queue.length) this.playTrack(this.queue[0]); else App.go("#/music"); return; }
@@ -102,8 +164,12 @@ const Music = (() => {
       else { const c = playable.findIndex(t => t.id === (this.current || {}).id); i = (c + dir + playable.length) % playable.length; }
       this.playTrack(playable[i]);
     },
-    onEnded() { if (this.repeat && this.current) { const a = this.ensure(); a.currentTime = 0; a.play().catch(() => {}); } else this.step(1); },
-    seek(f) { const a = this.ensure(), d = this.duration(); if (d) { try { a.currentTime = clamp(num(f, 0), 0, 1) * d; } catch (e) {} } },
+    onEnded() {
+      if (this.session && !this.session.counted) { this.session.counted = true; this.countPlay(); }
+      if (this.repeat && this.current) { const a = this.active; if (a) { a.currentTime = 0; a.play().catch(() => {}); } }
+      else this.step(1);
+    },
+    seek(f) { const a = this.active, d = this.duration(); if (a && d) { try { a.currentTime = clamp(num(f, 0), 0, 1) * d; if (this.session) this.session.last = a.currentTime; } catch (e) {} } },
     startLoop() {
       if (this.loopOn) return;
       this.loopOn = true;
@@ -116,15 +182,23 @@ const Music = (() => {
     },
     tick() {
       const playing = this.isPlaying();
+      let data = null;
       if (playing) {
-        const s = this.fakeSpec(performance.now() / 1000);
-        this.drawViz(s);
-        paintBig(s);
-      } else {
-        this.drawViz(null);
-        paintBig(null);
+        if (this.realSpec && this.active === this.aw && Core.analyser) {
+          try { Core.analyser.getByteFrequencyData(this.freq); data = this.freq; } catch (e) { data = this.fakeSpec(performance.now() / 1000); }
+        } else data = this.fakeSpec(performance.now() / 1000);
       }
+      this.drawViz(data);
+      paintBig(data);
       this.tickTime();
+      if (playing && this.session && !this.session.counted) {
+        const pos = this.position();
+        const dpos = clamp(pos - (this.session.last || pos), 0, 2);
+        this.session.last = pos;
+        this.session.acc += dpos;
+        const need = Math.min(30, (this.duration() || 60) * .5);
+        if (this.session.acc >= need) { this.session.counted = true; this.countPlay(); toastOnce("play-count-" + this.session.id, "Прослушивание засчитано", "ok"); }
+      }
       if (playing !== this.wasPlaying) { this.wasPlaying = playing; this.paint(); this.paintQueue(); }
     },
     tickTime() {
@@ -188,7 +262,7 @@ const Music = (() => {
       box.innerHTML = "";
       const speed = h("select", {}, [["0.5", "0.5×"], ["0.75", "0.75×"], ["1", "1×"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["2", "2×"]].map(([v, l]) => h("option", { value: v, text: l })));
       speed.value = String(this.rate);
-      speed.addEventListener("change", () => { this.rate = clamp(parseFloat(speed.value), .5, 2, 1); Store.set("lug-rate", String(this.rate)); if (this.el) this.el.playbackRate = this.rate; });
+      speed.addEventListener("change", () => { this.rate = clamp(parseFloat(speed.value), .5, 2, 1); Store.set("lug-rate", String(this.rate)); if (this.active) this.active.playbackRate = this.rate; });
       const rep = h("button", { class: "btn sm" + (this.repeat ? " pri" : ""), type: "button", text: this.repeat ? "повтор: вкл" : "повтор: выкл" });
       rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); this.paintSett(); });
       const shf = h("button", { class: "btn sm" + (this.shuffle ? " pri" : ""), type: "button", text: this.shuffle ? "вперемешку: вкл" : "вперемешку: выкл" });
@@ -196,7 +270,7 @@ const Music = (() => {
       box.append(
         h("div", { class: "pls-row" }, [h("span", { text: "Скорость потока" }), speed]),
         h("div", { class: "pls-row" }, [h("span", { text: "Режимы" }), h("span", { class: "row", style: { gap: "6px" } }, [rep, shf])]),
-        h("p", { class: "small muted", style: { lineHeight: "1.55", marginTop: "4px" }, text: "Громкость — ползунок на самой панели, он один и работает от 0 до 100 без сюрпризов. Скорость применяется к потоку на лету, файлы у нас не хранятся." })
+        h("p", { class: "small muted", style: { lineHeight: "1.55", marginTop: "4px" }, text: "Громкость — ползунок на панели, один на всё. Эквалайзер-спектр настоящий, если источник отдаёт CORS (archive.org отдаёт); иначе полосы декоративные, и плеер пишет об этом прямо." })
       );
     },
     fakeSpec(t) {
@@ -247,8 +321,7 @@ const Music = (() => {
       d.vol.addEventListener("input", () => {
         this.vol = clamp(int(d.vol.value, 100) / 100, 0, 1);
         Store.set("lug-vol", String(this.vol));
-        const a = this.ensure();
-        if (!AudioBus.muted) { a.volume = this.vol; a.muted = false; }
+        this.applyAudio();
         d.vol.title = "Громкость " + Math.round(this.vol * 100) + "%";
       });
       d.shuf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); });
@@ -256,7 +329,7 @@ const Music = (() => {
       d.like.addEventListener("click", () => this.current && this.current.id > 0 && toggleLike(this.current, () => this.paint()));
       d.queue.addEventListener("click", () => this.toggleQueue());
       d.sett.addEventListener("click", () => this.toggleSett());
-      d.close.addEventListener("click", () => { this.pause(); d.root.hidden = true; d.queueBox.hidden = true; d.settBox.hidden = true; document.body.classList.remove("playerbar"); Store.set("lug-playing", "0"); });
+      d.close.addEventListener("click", () => { this.pauseAll(); d.root.hidden = true; d.queueBox.hidden = true; d.settBox.hidden = true; document.body.classList.remove("playerbar"); Store.set("lug-playing", "0"); });
       document.addEventListener("click", e => {
         if (!d.queueBox.hidden && !d.queueBox.contains(e.target) && !d.queue.contains(e.target)) d.queueBox.hidden = true;
         if (!d.settBox.hidden && !d.settBox.contains(e.target) && !d.sett.contains(e.target)) d.settBox.hidden = true;
@@ -277,7 +350,7 @@ const Music = (() => {
       d.play.classList.toggle("on", playing);
       d.play.title = playing ? "Пауза" : this.buf ? "Буферизация…" : "Играть";
       d.title.textContent = t ? t.title : "Ничего не играет";
-      d.artist.textContent = t ? t.artist + (this.buf ? " · буферизация…" : this.err ? " · " + this.err : "") : "выбери трек в списке — плеер всегда под рукой";
+      d.artist.textContent = t ? t.artist + (this.buf ? " · буферизация…" : this.err ? " · " + this.err : playing && !this.realSpec ? " · спектр декоративный (источник без CORS)" : "") : "выбери трек в списке — плеер всегда под рукой";
       d.badge.textContent = t ? provOf(t) : "";
       d.badge.hidden = !t;
       d.badge.className = "pl-badge " + (t ? provCls(t) : "url");
@@ -512,7 +585,7 @@ const Music = (() => {
       finally { seed.disabled = false; seed.textContent = "Стартовый набор в фонотеку"; }
     });
     modal("Поиск музыки на archive.org", h("div", {}, [
-      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Archive.org отдаёт аудио напрямую и разрешает горячие ссылки. Ничего не копируется к нам: в базу ложится только ссылка и метаданные. «Превью» включает трек сразу, «+ в фонотеку» добавляет в общий список." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Archive.org отдаёт аудио напрямую и разрешает горячие ссылки и CORS, поэтому спектр в плеере будет настоящий. Ничего не копируется к нам: в базу ложится только ссылка и метаданные." }),
       h("div", { class: "row" }, [q, go]),
       h("div", { class: "row", style: { marginTop: "8px" } }, [seed]),
       results
@@ -535,7 +608,7 @@ const Music = (() => {
         if (error) throw error;
         const i = rows.findIndex(x => x.id === existing.id);
         if (i >= 0) rows[i] = { ...rows[i], ...data };
-        if (Player.current && Player.current.id === existing.id) { Player.current.src = data.src; if (Player.el) Player.el.removeAttribute("data-src"); }
+        if (Player.current && Player.current.id === existing.id) { Player.current.src = data.src; if (Player.aw) Player.aw.removeAttribute("data-src"); if (Player.ad) Player.ad.removeAttribute("data-src"); }
         toast("Запись обновлена", "ok");
         close(); refresh();
       } catch (e) { fail(e, "Не сохранилось"); save.disabled = false; }
@@ -594,7 +667,7 @@ const Music = (() => {
         h("tr", {}, [h("td", { text: "Добавил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
       has ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть поток в новой вкладке" })]) : h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)" }, text: "Запись без ссылки: вставь её через «Изменить» или удали строку." }),
-      h("p", { class: "small muted", style: { marginTop: "8px", lineHeight: "1.6" }, text: "Файлы не хранятся в ЛУГе: плеер стримит напрямую с источника, а у нас лежат только метаданные. Если источник умрёт — запись покажет ошибку и её можно перепривязать на другую ссылку." }),
+      h("p", { class: "small muted", style: { marginTop: "8px", lineHeight: "1.6" }, text: "Прослушивание засчитывается после 30 секунд фактического звучания (или половины короткого трека), так что накрутить счётчик кнопкой play больше не выйдет." }),
       h("div", { class: "row", style: { marginTop: "12px" } }, [
         has ? h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]) : null,
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
@@ -622,11 +695,11 @@ const Music = (() => {
 
   async function diag() {
     const out = [];
-    out.push({ ok: (window.LUG_BUILD || "") === "r12", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
+    out.push({ ok: (window.LUG_BUILD || "") === "r13", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
     let arc = true, amsg = "";
     try { const r = await fetch(ARC_SEARCH + "?q=mediatype:(audio)&rows=1&output=json"); if (!r.ok) { arc = false; amsg = "HTTP " + r.status; } }
     catch (e) { arc = false; amsg = String(e && e.message || e); }
-    out.push({ ok: arc, text: arc ? "archive.org доступен — поиск и стриминг работают" : "archive.org из этой сети недоступен: " + amsg + " (прямые ссылки всё равно работают)" });
+    out.push({ ok: arc, text: arc ? "archive.org доступен — поиск, стриминг и настоящий спектр работают" : "archive.org из этой сети недоступен: " + amsg + " (прямые ссылки всё равно работают)" });
     const dead = rows.filter(t => !isHttp(t.src)).length;
     if (dead) out.push({ ok: false, text: "Записей без ссылки: " + dead + " — открой карточку и вставь ссылку или удали их" });
     return out;

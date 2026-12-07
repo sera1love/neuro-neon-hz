@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/vk.css?v=r9">
+<link rel="stylesheet" href="css/vk.css?v=r10">
 </head>
 <body class="guest">
 
@@ -21,7 +21,7 @@
       <h1>ЛУГ помогает тебе <em>оставаться на связи</em> со своими светляками.</h1>
       <p>Стена, сообщения, ответы, друзья, фотографии, аудиозаписи, закладки, свои группы и четыре игры — ночной луг, бутылочка, печенька и слизарио. Всё как в старой доброй сети, только со входом через Google.</p>
       <ul class="promo-list">
-        <li><b>Аудиозаписи</b> — свои mp3 и живые партитуры в одном плеере</li>
+        <li><b>Аудиозаписи</b> — стриминг с archive.org и любых прямых ссылок, без своего хранилища</li>
         <li><b>Закладки</b> — записи, фото, люди, группы, музыка и ссылки с тегами</li>
         <li><b>Мои ответы</b> — лайки, комментарии, заявки и приглашения в одном месте</li>
         <li><b>Печенька</b> — кто промахнулся, тот выиграл и ест</li>
@@ -59,7 +59,7 @@
         </div>
         <div class="setup" id="setup" hidden>
           <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor по порядку: <b>schema.sql</b>, <b>update.sql</b>, <b>music.sql</b>, <b>storage.sql</b>, <b>bookmarks.sql</b>, <b>fix-src.sql</b>. Включи провайдеров в Authentication → Providers.</p>
+          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor: <b>schema.sql</b>, <b>update.sql</b>, <b>bookmarks.sql</b>, <b>music2.sql</b>. Хранилище больше не нужно вообще. Включи провайдеров в Authentication → Providers.</p>
           <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
           <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
           <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
@@ -86,7 +86,7 @@
     <aside class="side">
       <ul class="nav" id="nav"></ul>
       <div class="side-box"><div class="side-head">Кто в сети</div><ul id="onlineList" class="mini-people"></ul></div>
-      <div class="side-ad"><b>Фонотека луга</b><span>Свои mp3 и живые партитуры. Плеер всегда внизу.</span><a href="#/music">слушать →</a></div>
+      <div class="side-ad"><b>Фонотека луга</b><span>Треки стримятся с archive.org и прямых ссылок. У нас только названия и ссылки.</span><a href="#/music">слушать →</a></div>
     </aside>
     <main class="main" id="main"></main>
   </div>
@@ -98,22 +98,22 @@
 <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/build.js?v=r9"></script>
-<script src="js/config.js?v=r9"></script>
-<script src="js/core.js?v=r9"></script>
-<script src="js/icons.js?v=r9"></script>
-<script src="js/auth.js?v=r9"></script>
-<script src="js/social.js?v=r9"></script>
-<script src="js/chat.js?v=r9"></script>
-<script src="js/game.js?v=r9"></script>
-<script src="js/groups.js?v=r9"></script>
-<script src="js/bottle.js?v=r9"></script>
-<script src="js/cookie.js?v=r9"></script>
-<script src="js/slither.js?v=r9"></script>
-<script src="js/answers.js?v=r9"></script>
-<script src="js/music.js?v=r9"></script>
-<script src="js/bookmarks.js?v=r9"></script>
-<script src="js/games.js?v=r9"></script>
-<script src="js/app.js?v=r9"></script>
+<script src="js/build.js?v=r10"></script>
+<script src="js/config.js?v=r10"></script>
+<script src="js/core.js?v=r10"></script>
+<script src="js/icons.js?v=r10"></script>
+<script src="js/auth.js?v=r10"></script>
+<script src="js/social.js?v=r10"></script>
+<script src="js/chat.js?v=r10"></script>
+<script src="js/game.js?v=r10"></script>
+<script src="js/groups.js?v=r10"></script>
+<script src="js/bottle.js?v=r10"></script>
+<script src="js/cookie.js?v=r10"></script>
+<script src="js/slither.js?v=r10"></script>
+<script src="js/answers.js?v=r10"></script>
+<script src="js/music.js?v=r10"></script>
+<script src="js/bookmarks.js?v=r10"></script>
+<script src="js/games.js?v=r10"></script>
+<script src="js/app.js?v=r10"></script>
 </body>
 </html>

@@ -18,16 +18,18 @@ const Music = (() => {
   const isHttp = s => typeof s === "string" && s.indexOf("http") === 0;
   const ovrKey = id => "lug-src:" + id;
   const ovrGet = id => { const v = Store.get(ovrKey(id), ""); return isHttp(v) ? v : ""; };
+  const sideKey = id => "lug-side:" + id;
+  const sideGet = id => { const v = Store.get(sideKey(id), ""); return isHttp(v) ? v : ""; };
+  const storeBase = () => String(CFG.url || "").replace(/\/+$/, "") + "/storage/v1/object/public/" + BUCKET + "/";
   const dbSrcOf = row => {
     if (!row) return "";
-    if (isHttp(row.fileUrl)) return row.fileUrl;
     if (isHttp(row.src)) return row.src;
     const r = row.recipe;
     return r && typeof r === "object" && isHttp(r.src) ? r.src : "";
   };
-  const srcOf = t => { if (!t) return ""; const d = dbSrcOf(t); if (d) return d; return t.id != null ? ovrGet(t.id) : ""; };
+  const srcOf = t => { if (!t) return ""; const d = dbSrcOf(t); if (d) return d; const o = t.id != null ? ovrGet(t.id) : ""; if (o) return o; return t.id != null ? sideGet(t.id) : ""; };
   const isFile = t => !!srcOf(t);
-  const isBroken = t => !!(t && t.file_kind === "file" && !isFile(t));
+  const isBroken = t => !!(t && t.file_kind === "file" && !isFile(t) && !sideGet(t.id));
   const labelOf = t => isBroken(t) ? "нет файла" : isFile(t) ? "MP3" : (MOODS[t.recipe && t.recipe.mood] || MOODS.night).ru;
   const badgeCls = t => isBroken(t) ? "bad" : isFile(t) ? "file" : "gen";
   const sizeOf = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " МБ" : b >= 1024 ? Math.round(b / 1024) + " КБ" : b + " Б";
@@ -40,7 +42,7 @@ const Music = (() => {
     if (/bucket.*not.?found|not.?found.*bucket/i.test(m)) return "бакет lug-tracks не найден — выполни supabase/fix-now.sql";
     if (/policy|permission|row-level|security/i.test(m)) return "хранилище не пустило (политики) — выполни supabase/fix-now.sql";
     if (/size|large|limit/i.test(m)) return "файл больше лимита бакета (20 МБ)";
-    if (/invalid key/i.test(m)) return "имя файла содержало запрещённые символы — теперь они транслитерируются, нажми ещё раз";
+    if (/invalid key/i.test(m)) return "имя файла содержило запрещённые символы — теперь они транслитерируются, нажми ещё раз";
     return m || "неизвестная ошибка хранилища";
   };
   const TRANSLIT = { "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya" };
@@ -307,8 +309,12 @@ const Music = (() => {
     async playTrack(t, queue) {
       if (!t) return;
       unlock();
+      if (t.file_kind === "file" && !srcOf(t)) {
+        const u = await resolveUrl(t);
+        if (u) t.src = u;
+      }
       if (isBroken(t)) {
-        toastOnce("broken", "У записи «" + t.title + "» потеряна ссылка на файл. Нажми «починить файл» в её строке.", "warn");
+        toastOnce("broken", "У записи «" + t.title + "» нет ни файла, ни сайдкара в хранилище. Нажми «починить файл» в её строке.", "warn");
         return;
       }
       if (queue) this.setQueue(queue, t.id);
@@ -322,7 +328,7 @@ const Music = (() => {
         this.voice = FileV;
         const loaded = await FileV.load(srcOf(t));
         if (!loaded) {
-          toastOnce("fileload", "Файл не открылся: " + (FileV.err || "ссылка битая") + ". Открой ссылку на файл из карточки в новой вкладке — если там 404, перезалей трек.", "err");
+          toastOnce("fileload", "Файл не открылся: " + (FileV.err || "ссылка битая") + ". Открой ссылку из карточки в новой вкладке — если 404, перезалей трек.", "err");
           this.paint();
           return;
         }
@@ -353,8 +359,13 @@ const Music = (() => {
       unlock();
       this.stopAllVoices();
       let ok = false;
-      if (isFile(this.current)) { this.voice = FileV; const l = await FileV.load(srcOf(this.current)); if (!l) { toastOnce("fileload", "Файл не открылся: " + (FileV.err || ""), "err"); return; } ok = await FileV.play(); }
-      else { this.voice = Gen; Gen.load(this.current.recipe); if (!Gen.recipe) { toastOnce("genbad", "Партитура текущей записи пуста", "warn"); return; } ok = await Gen.play(); }
+      if (this.current.file_kind === "file" || isFile(this.current)) {
+        this.voice = FileV;
+        if (!srcOf(this.current)) { const u = await resolveUrl(this.current); if (u) this.current.src = u; }
+        const l = await FileV.load(srcOf(this.current));
+        if (!l) { toastOnce("fileload", "Файл не открылся: " + (FileV.err || ""), "err"); return; }
+        ok = await FileV.play();
+      } else { this.voice = Gen; Gen.load(this.current.recipe); if (!Gen.recipe) { toastOnce("genbad", "Партитура текущей записи пуста", "warn"); return; } ok = await Gen.play(); }
       if (!ok) toastOnce("resume", "Браузер не дал звук", "warn");
       this.startViz(); this.paint();
     },
@@ -418,7 +429,7 @@ const Music = (() => {
       d.play.appendChild(Icons.el(playing ? "pause" : "play"));
       d.play.classList.toggle("on", playing);
       d.title.textContent = t ? t.title : "Ничего не играет";
-      d.artist.textContent = t ? t.artist + (isFile(t) && t.size ? " · " + sizeOf(t.size) : "") + (t && t.localOnly ? " · ссылка локальная" : "") : "выбери запись в разделе «Аудиозаписи»";
+      d.artist.textContent = t ? t.artist + (isFile(t) && t.size ? " · " + sizeOf(t.size) : "") : "выбери запись в разделе «Аудиозаписи»";
       d.badge.textContent = t ? labelOf(t) : "";
       d.badge.hidden = !t;
       d.badge.className = "pl-badge " + (t ? badgeCls(t) : "gen");
@@ -458,6 +469,43 @@ const Music = (() => {
   const order = () => { const a = Store.json("lug-music-order", []); return Array.isArray(a) ? a : []; };
   const setOrder = a => Store.setJson("lug-music-order", a);
 
+  async function resolveUrl(t) {
+    const d = dbSrcOf(t);
+    if (d) return d;
+    const o = ovrGet(t.id);
+    if (o) return o;
+    const c = sideGet(t.id);
+    if (c) return c;
+    if (!t.owner) return "";
+    try {
+      const r = await fetch(storeBase() + t.owner + "/t" + t.id + ".json", { cache: "no-store" });
+      if (!r.ok) return "";
+      const j = await r.json();
+      const p = j && j.p ? String(j.p) : "";
+      if (!p) return "";
+      const u = storeBase() + p;
+      Store.set(sideKey(t.id), u);
+      return u;
+    } catch (e) { return ""; }
+  }
+
+  async function putFile(file, path, contentType) {
+    const clean = String(path).split("/").filter(Boolean).map(safeSeg).filter(Boolean).join("/");
+    if (!clean) throw new Error("пустое имя файла");
+    const { error } = await SB.storage.from(BUCKET).upload(clean, file, { cacheControl: "3600", upsert: true, contentType: contentType || file.type || "audio/mpeg" });
+    if (error) throw new Error(storageMsg(error));
+    return { url: storeBase() + clean, rel: clean };
+  }
+
+  async function putSidecar(id, relPath) {
+    const blob = new Blob([JSON.stringify({ p: relPath })], { type: "application/json" });
+    const clean = ME.id + "/t" + int(id, 0) + ".json";
+    const { error } = await SB.storage.from(BUCKET).upload(clean, blob, { cacheControl: "60", upsert: true, contentType: "application/json" });
+    if (error) throw new Error(storageMsg(error));
+    Store.set(sideKey(id), storeBase() + relPath);
+    return storeBase() + relPath;
+  }
+
   function paintBig(data, wave) {
     if (!bigCv || !bigCv.isConnected) return;
     const r = bigCv.getBoundingClientRect();
@@ -488,62 +536,19 @@ const Music = (() => {
     const { data, error } = await SB.from("tracks").select("*").order("created_at", { ascending: false }).limit(300);
     if (error) throw error;
     const list = data || [];
-    const ids = list.map(t => t.id);
-    let files = [];
-    if (ids.length) {
-      const fr = await SB.from("track_files").select("track_id,url").in("track_id", ids);
-      if (!fr.error) files = fr.data || [];
-    }
-    const fileMap = new Map(files.map(f => [f.track_id, f.url]));
     const { data: lk } = await SB.from("track_likes").select("track_id,user_id");
     const likes = lk || [];
     const owners = await profilesOf(list.map(t => t.owner).filter(Boolean));
     Player.liked = new Set(likes.filter(l => l.user_id === ME.id).map(l => l.track_id));
-    return list.map(t0 => {
-      const withFile = { ...t0, fileUrl: fileMap.get(t0.id) || "" };
-      const db = dbSrcOf(withFile);
-      const ov = ovrGet(t0.id);
-      return { ...withFile, src: db || ov, dbSrc: db, localOnly: !db && !!ov, recipe: t0.recipe || {}, likes: likes.filter(l => l.track_id === t0.id).length, liked: Player.liked.has(t0.id), owner_p: t0.owner ? owners[t0.owner] : null };
+    const out = list.map(t0 => {
+      const s = srcOf(t0);
+      return { ...t0, src: s, dbSrc: dbSrcOf(t0), recipe: t0.recipe || {}, likes: likes.filter(l => l.track_id === t0.id).length, liked: Player.liked.has(t0.id), owner_p: t0.owner ? owners[t0.owner] : null };
     });
-  }
-
-  async function writeTrackFile(id, url, mime, size) {
-    const { error } = await SB.from("track_files").upsert({ track_id: id, url, mime: mime || "", size: int(size, 0), updated_at: new Date().toISOString() });
-    if (error) throw error;
-    const { data, error: e2 } = await SB.from("track_files").select("url").eq("track_id", id).maybeSingle();
-    if (e2) throw e2;
-    return !!(data && isHttp(data.url));
-  }
-
-  async function syncLocalToDb(t) {
-    const ov = ovrGet(t.id);
-    if (!ov || t.dbSrc) return false;
-    try {
-      if (await writeTrackFile(t.id, ov, t.mime, t.size)) {
-        Store.del(ovrKey(t.id));
-        t.fileUrl = ov; t.dbSrc = ov; t.src = ov; t.localOnly = false;
-        SB.from("tracks").update({ src: ov, file_kind: "file" }).eq("id", t.id).then(() => {}).catch(() => {});
-        return true;
-      }
-    } catch (e) { console.warn("[music] track_files:", e && e.message); }
-    return false;
-  }
-
-  async function persistSrc(id, url, extra) {
-    const ex = extra || {};
-    try {
-      if (await writeTrackFile(id, url, ex.mime, ex.size)) {
-        Store.del(ovrKey(id));
-        SB.from("tracks").update({ src: url, file_kind: "file", recipe: { src: url }, size: ex.size || null, mime: ex.mime || null, duration: ex.duration || null }).eq("id", id).then(() => {}).catch(() => {});
-        return { eff: url, local: false, via: "таблица track_files" };
-      }
-    } catch (e) { console.warn("[music] track_files:", e && e.message); }
-    try {
-      const r = await SB.from("tracks").update({ src: url, file_kind: "file", recipe: { src: url }, size: ex.size || null, mime: ex.mime || null, duration: ex.duration || null }).eq("id", id).select().single();
-      if (!r.error && dbSrcOf(r.data || {})) { Store.del(ovrKey(id)); return { eff: dbSrcOf(r.data), local: false, via: "колонка src" }; }
-    } catch (e) {}
-    Store.set(ovrKey(id), url);
-    return { eff: url, local: true, via: "локально" };
+    const need = out.filter(t => t.file_kind === "file" && !t.src);
+    if (need.length) {
+      Promise.all(need.map(async t => { const u = await resolveUrl(t); if (u) { t.src = u; t.dbSrc = ""; } })).then(() => Bus.emit("tracks"));
+    }
+    return out;
   }
 
   async function toggleLike(t, after) {
@@ -562,14 +567,6 @@ const Music = (() => {
     }
   }
 
-  async function putFile(file, path) {
-    const clean = String(path).split("/").filter(Boolean).map(safeSeg).filter(Boolean).join("/");
-    if (!clean) throw new Error("пустое имя файла");
-    const { data, error } = await SB.storage.from(BUCKET).upload(clean, file, { cacheControl: "3600", upsert: false, contentType: file.type || "audio/mpeg" });
-    if (error) throw new Error(storageMsg(error));
-    return SB.storage.from(BUCKET).getPublicUrl(clean).publicUrl;
-  }
-
   function probeDur(f) {
     return new Promise(res => {
       const p = new Audio();
@@ -581,14 +578,13 @@ const Music = (() => {
     });
   }
 
-  async function columnOk() {
-    const { error } = await SB.from("tracks").select("src").limit(1);
-    return !error;
-  }
-
   function logBox() {
     const box = h("div", { class: "up-log" });
     return { box, say: text => { box.append(h("div", { class: "up-line", text: "· " + text })); box.scrollTop = box.scrollHeight; } };
+  }
+
+  function bestEffortSrc(id, url, extra) {
+    SB.from("tracks").update(Object.assign({ src: url, file_kind: "file" }, extra || {})).eq("id", id).then(() => {}).catch(() => {});
   }
 
   function repairModal(t, after) {
@@ -613,16 +609,15 @@ const Music = (() => {
       if (!chosen) { toast("Выбери файл", "warn"); return; }
       go.disabled = true; pick.disabled = true;
       try {
-        if (!(await columnOk())) throw new Error("в таблице tracks нет колонки src — выполни supabase/fix-now.sql в SQL Editor");
-        log.say("колонка src на месте");
         const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
-        const path = ME.id + "/" + Date.now() + "-repair" + ext;
-        const url = await putFile(chosen, path);
-        log.say("файл в хранилище: " + path);
+        const up = await putFile(chosen, ME.id + "/" + t.id + "-repair-" + Date.now() + ext);
+        log.say("файл в хранилище: " + up.rel);
+        const url = await putSidecar(t.id, up.rel);
+        log.say("сайдкар t" + t.id + ".json записан");
         const dur = (await probeDur(chosen)) || t.duration || 0;
-        const res = await persistSrc(t.id, url, { size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
-        log.say("ссылка сохранена через: " + res.via + (res.local ? " (база отказала, но плееру хватит)" : ""));
-        Object.assign(t, { src: res.eff, fileUrl: res.local ? "" : res.eff, dbSrc: res.local ? "" : res.eff, localOnly: res.local, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur, recipe: { src: res.eff } });
+        bestEffortSrc(t.id, url, { size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
+        Store.del(ovrKey(t.id));
+        Object.assign(t, { src: url, dbSrc: "", file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
         log.say("готово, включаем ТВОЙ файл");
         close();
         after && after();
@@ -634,7 +629,7 @@ const Music = (() => {
       }
     });
     const close = modal("Починить запись «" + t.title + "»", h("div", {}, [
-      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Выбери тот же mp3 ещё раз. Файл уйдёт в хранилище, ссылка пропишется в таблицу track_files (её база принимает всегда), и трек заиграет сразу." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Выбери тот же mp3 ещё раз. Файл и маленький json-указатель уйдут в хранилище — база для звука больше не нужна вообще, трек заиграет сразу и будет слышен всем." }),
       h("div", { class: "row" }, [pick, info, file]),
       log.box
     ]), c => [h("button", { class: "btn", type: "button", text: "Закрыть", onclick: c }), go]);
@@ -669,20 +664,19 @@ const Music = (() => {
       if (t.length < 2) { toast("Нужно название", "warn"); title.focus(); return; }
       go.disabled = true; pick.disabled = true;
       try {
-        if (!(await columnOk())) throw new Error("в таблице tracks нет колонки src — выполни supabase/fix-now.sql в SQL Editor");
-        log.say("структура таблицы в порядке");
         if (!durSec) durSec = await probeDur(chosen);
-        const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
-        const slug = t.toLowerCase().replace(/[^a-zа-я0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "track";
-        const path = ME.id + "/" + Date.now() + "-" + slug + ext;
-        const url = await putFile(chosen, path);
-        log.say("файл в хранилище: " + path);
+        log.say("создаю строку записи…");
         const { data, error } = await SB.from("tracks").insert({ owner: ME.id, title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), recipe: {}, duration: durSec, src: "", file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg" }).select().single();
         if (error) throw new Error(dbErr(error));
-        log.say("строка создана");
-        const res = await persistSrc(data.id, url, { size: chosen.size, mime: chosen.type || "audio/mpeg", duration: durSec });
-        log.say("ссылка сохранена через: " + res.via + (res.local ? " (держу локально, синхронизация повторится)" : ""));
-        const row = { ...data, src: res.eff, fileUrl: res.local ? "" : res.eff, dbSrc: res.local ? "" : res.eff, localOnly: res.local, recipe: {}, likes: 0, liked: false, owner_p: ME };
+        log.say("строка создана, id " + data.id);
+        const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
+        const slug = t.toLowerCase().replace(/[^a-zа-я0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "track";
+        const up = await putFile(chosen, ME.id + "/" + data.id + "-" + Date.now() + "-" + slug + ext);
+        log.say("файл в хранилище: " + up.rel);
+        const url = await putSidecar(data.id, up.rel);
+        log.say("сайдкар t" + data.id + ".json записан");
+        bestEffortSrc(data.id, url, { size: chosen.size, mime: chosen.type || "audio/mpeg", duration: durSec });
+        const row = { ...data, src: url, dbSrc: "", recipe: {}, likes: 0, liked: false, owner_p: ME };
         rows = rows.filter(x => x.id !== data.id);
         rows.unshift(row);
         log.say("готово, включаем ТВОЙ файл");
@@ -696,7 +690,7 @@ const Music = (() => {
       }
     });
     const close = modal("Загрузить mp3 для всех", h("div", { class: "gc-form" }, [
-      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Файл уйдёт в публичное хранилище Supabase, а ссылка — в отдельную таблицу track_files, которую слышат все в этой сети. До " + MAX_MB + " МБ. Все шаги дублируются в лог." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Файл и json-указатель уйдут в публичное хранилище Supabase: звук услышит каждый в сети, и ему не страшны никакие капризы базы. До " + MAX_MB + " МБ. Все шаги дублируются в лог." }),
       h("div", { class: "row" }, [pick, fname, file]),
       h("label", { class: "fld", style: { marginTop: "10px" } }, [h("span", { text: "Название" }), title]),
       h("label", { class: "fld" }, [h("span", { text: "Исполнитель" }), artist]),
@@ -719,7 +713,7 @@ const Music = (() => {
     delete base.src;
     const title = h("input", { value: existing ? existing.title : "", maxlength: "60", placeholder: "Название записи" });
     const artist = h("input", { value: existing ? existing.artist : fullName(ME), maxlength: "40" });
-    const extra = isF ? [h("p", { class: "small muted", style: { lineHeight: "1.6" }, text: "Это загруженный файл (" + sizeOf(existing.size || 0) + ", " + mmss(existing.duration) + "). Меняются только название и исполнитель." })] : isBroken(existing) ? [h("p", { class: "small", style: { lineHeight: "1.6", color: "var(--danger)" }, text: "У записи потеряна ссылка на файл — закрой это окно и нажми «починить файл» в строке." })] : [];
+    const extra = isF ? [h("p", { class: "small muted", style: { lineHeight: "1.6" }, text: "Это загруженный файл (" + sizeOf(existing.size || 0) + ", " + mmss(existing.duration) + "). Меняются только название и исполнитель." })] : isBroken(existing) ? [h("p", { class: "small", style: { lineHeight: "1.6", color: "var(--danger)" }, text: "У записи потерялся файл — закрой это окно и нажми «починить файл» в строке." })] : [];
     const mood = h("select", {}, Object.keys(MOODS).map(k => h("option", { value: k, text: MOODS[k].ru })));
     mood.value = base.mood;
     const scale = h("select", {}, Object.keys(SCALES).map(k => h("option", { value: k, text: SCALE_RU[k] })));
@@ -779,10 +773,8 @@ const Music = (() => {
       try {
         const { data, error } = await SB.from("tracks").update(payload).eq("id", existing.id).select().single();
         if (error) throw error;
-        const merged = { ...rows.find(x => x.id === existing.id), ...data, fileUrl: existing.fileUrl || "" };
-        merged.src = keep || dbSrcOf(merged) || ovrGet(existing.id);
+        const merged = { ...rows.find(x => x.id === existing.id), ...data, src: keep || "" };
         merged.recipe = Object.assign({}, data.recipe || existing.recipe || {});
-        if (keep && isFile(existing)) merged.fileUrl = keep;
         const i = rows.findIndex(x => x.id === existing.id);
         if (i >= 0) rows[i] = merged;
         toast("Запись обновлена", "ok");
@@ -793,7 +785,7 @@ const Music = (() => {
   }
 
   function removeTrack(t, refresh) {
-    confirmBox("Удалить запись?", "«" + t.title + "» исчезнет из фонотеки" + (isFile(t) ? ", файл уйдёт из хранилища через минуту" : "") + ".", async () => {
+    confirmBox("Удалить запись?", "«" + t.title + "» исчезнет из фонотеки, файл и указатель уйдут из хранилища через минуту.", async () => {
       const backup = t;
       rows = rows.filter(x => x.id !== t.id);
       undoBin = [backup];
@@ -803,10 +795,14 @@ const Music = (() => {
         const { error } = await SB.from("tracks").delete().eq("id", t.id);
         if (error) throw error;
         Store.del(ovrKey(t.id));
-        SB.from("track_files").delete().eq("track_id", t.id).then(() => {}).catch(() => {});
+        Store.del(sideKey(t.id));
         toast("Запись удалена", "ok");
         const path = storagePath(t);
-        if (path) setTimeout(() => { if (undoBin && undoBin[0] === backup) SB.storage.from(BUCKET).remove([path]).then(() => {}).catch(() => {}); }, 60000);
+        if (path) setTimeout(() => {
+          if (undoBin && undoBin[0] === backup) return;
+          const toDel = [path, ME.id + "/t" + t.id + ".json"];
+          SB.storage.from(BUCKET).remove(toDel).then(() => {}).catch(() => {});
+        }, 60000);
       } catch (e) { rows.unshift(backup); refresh(); fail(e); }
     }, true);
   }
@@ -819,8 +815,8 @@ const Music = (() => {
         const s = srcOf(t);
         const { data, error } = await SB.from("tracks").insert({ owner: ME.id, title: t.title, artist: t.artist, recipe: {}, duration: t.duration, src: "", file_kind: t.file_kind || "gen", size: t.size || 0, mime: t.mime || "", plays: t.plays }).select().single();
         if (error) throw error;
-        if (s && t.file_kind === "file") { try { await writeTrackFile(data.id, s, t.mime, t.size); } catch (e) { Store.set(ovrKey(data.id), s); } }
-        rows.unshift({ ...data, fileUrl: s && t.file_kind === "file" ? s : "", src: s, dbSrc: s && t.file_kind === "file" ? s : "", localOnly: !!s && t.file_kind === "file" ? false : !!s, likes: t.likes, liked: t.liked, owner_p: ME });
+        if (s && t.file_kind === "file") { try { await putSidecar(data.id, storagePath({ src: s }) || ""); Store.set(sideKey(data.id), s); } catch (e) { Store.set(ovrKey(data.id), s); } }
+        rows.unshift({ ...data, src: s, dbSrc: "", likes: t.likes, liked: t.liked, owner_p: ME });
       }
       toast("Возвращено на место", "ok");
       refresh();
@@ -838,7 +834,7 @@ const Music = (() => {
         h("div", {}, [h("div", { class: "dr-t", text: t.title }), h("div", { class: "dr-a", text: t.artist })])
       ]),
       h("table", { class: "info-tbl" }, [
-        h("tr", {}, [h("td", { text: "Источник:" }), h("td", { text: br ? "файл потерян" : t.localOnly ? "файл есть, ссылка пока локальная" : f ? "загруженный файл (" + (t.mime || "audio") + ", " + sizeOf(t.size || 0) + ")" : "партитура, собирается браузером" })]),
+        h("tr", {}, [h("td", { text: "Источник:" }), h("td", { text: br ? "файл потерян" : f ? "загруженный файл (" + (t.mime || "audio") + ", " + sizeOf(t.size || 0) + ")" : "партитура, собирается браузером" })]),
         f ? h("tr", {}, [h("td", { text: "Длительность:" }), h("td", { text: mmss(t.duration) })]) : h("tr", {}, [h("td", { text: "Настроение:" }), h("td", { text: (MOODS[t.recipe.mood] || MOODS.night).ru })]),
         f ? null : h("tr", {}, [h("td", { text: "Лад:" }), h("td", { text: SCALE_RU[t.recipe.scale] || t.recipe.scale })]),
         f ? null : h("tr", {}, [h("td", { text: "Темп:" }), h("td", { text: t.recipe.tempo + " BPM" })]),
@@ -847,10 +843,9 @@ const Music = (() => {
         h("tr", {}, [h("td", { text: "Загрузил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
       f ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: url, target: "_blank", rel: "noopener", text: "открыть сам файл в новой вкладке" })]) : null,
-      br ? h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)", lineHeight: "1.6" }, text: "Запись без рабочей ссылки на файл. Кнопка ниже дозальёт файл и пропишет ссылку в track_files." }) : null,
+      br ? h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)", lineHeight: "1.6" }, text: "Ни файла, ни указателя в хранилище нет. Кнопка ниже зальёт файл заново." }) : null,
       h("div", { class: "row", style: { marginTop: "12px" } }, [
         br ? h("button", { class: "btn pri", type: "button", onclick: () => { modalClose(); repairModal(t, refresh); } }, [Icons.el("upload"), " Починить файл"]) : h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]),
-        t.localOnly ? h("button", { class: "btn", type: "button", text: "Синхронизировать с базой", onclick: async e => { e.target.disabled = true; const ok = await syncLocalToDb(t); e.target.disabled = false; toast(ok ? "Ссылка теперь в базе" : "База снова отказала — ссылка остаётся локальной", ok ? "ok" : "warn"); refresh(); } }) : null,
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
         t.owner === ME.id && !br ? h("button", { class: "btn", type: "button", text: "Изменить", onclick: () => { modalClose(); editor(t, refresh); } }) : null,
         t.owner === ME.id ? h("button", { class: "btn dgr", type: "button", text: "Удалить", onclick: () => { modalClose(); removeTrack(t, refresh); } }) : null
@@ -876,19 +871,13 @@ const Music = (() => {
 
   async function diag() {
     const out = [];
-    out.push({ ok: (window.LUG_BUILD || "") === "r9", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
-    const col = await columnOk();
-    out.push({ ok: col, text: col ? "колонка tracks.src на месте" : "НЕТ колонки tracks.src → выполни supabase/fix-now.sql" });
-    let tf = true, tfmsg = "";
-    try { const r = await SB.from("track_files").select("track_id").limit(1); if (r.error) { tf = false; tfmsg = r.error.message; } }
-    catch (e) { tf = false; tfmsg = String(e && e.message || e); }
-    out.push({ ok: tf, text: tf ? "таблица track_files на месте" : "НЕТ таблицы track_files → выполни supabase/track-files.sql: " + tfmsg });
+    out.push({ ok: (window.LUG_BUILD || "") === "r9", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэса, жми Ctrl+Shift+R") });
     let bok = true, bmsg = "";
     try { const b = await SB.storage.from(BUCKET).list("", { limit: 1 }); if (b.error) { bok = false; bmsg = storageMsg(b.error); } }
     catch (e) { bok = false; bmsg = String(e && e.message || e); }
-    out.push({ ok: bok, text: bok ? "бакет lug-tracks доступен" : "бакет lug-tracks недоступен: " + bmsg });
-    const loc = rows.filter(r => r.localOnly).length;
-    if (loc) out.push({ ok: true, text: "Записей с локальной ссылкой: " + loc + " — звук работает, дописка в базу повторится сама" });
+    out.push({ ok: bok, text: bok ? "хранилище lug-tracks доступно — звук берётся только оттуда" : "хранилище недоступно: " + bmsg + " → выполни supabase/fix-now.sql" });
+    const br = rows.filter(isBroken).length;
+    if (br) out.push({ ok: false, text: "Записей без файла и без указателя: " + br + " — нажми «починить» в строке" });
     return out;
   }
 
@@ -907,7 +896,7 @@ const Music = (() => {
     const undo = h("div", { class: "mu-undo" });
     const list = h("div", { class: "bx-body mu-list" });
     main.append(h("section", { class: "box" }, [
-      h("div", { class: "bx-head" }, ["Мои аудиозаписи", h("span", { class: "r" }, [h("span", { class: "small muted", text: "файлы и живые партитуры" })])]),
+      h("div", { class: "bx-head" }, ["Мои аудиозаписи", h("span", { class: "r" }, [h("span", { class: "small muted", text: "файлы живут в хранилище, база только для названий" })])]),
       tabs,
       h("div", { class: "bx-body" }, [bigCv, diagBox, h("div", { class: "row", style: { marginTop: "10px" } }, [search, sort, addGen, addFile, reloadBtn]), undo]),
       list
@@ -926,7 +915,7 @@ const Music = (() => {
       const vis = visible();
       const broken = rows.filter(isBroken).length;
       list.innerHTML = "";
-      if (broken) list.append(h("div", { class: "mu-warn" }, [Icons.el("help"), h("span", { text: "Записей без файла: " + broken + " — нажми «починить файл» в строке, окно покажет лог каждого шага." })]));
+      if (broken) list.append(h("div", { class: "mu-warn" }, [Icons.el("help"), h("span", { text: "Записей без файла: " + broken + " — нажми «починить файл» в строке: зальётся файл и указатель, звук включится сразу." })]));
       if (!vis.length) list.append(h("div", { class: "empty", text: rows.length ? "Ничего не нашлось — сбрось поиск или вкладку." : "Фонотека пуста. Загрузи mp3 или собери партитуру." }));
       vis.forEach((t, i) => {
         const active = Player.current && Player.current.id === t.id;
@@ -943,7 +932,7 @@ const Music = (() => {
           h("span", { class: "mu-grip", text: view.sort === "custom" ? "=" : "" }),
           playBtn,
           h("span", { class: "mu-n mono", text: String(i + 1) }),
-          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art" }, [document.createTextNode(t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека")), t.localOnly ? h("span", { class: "mu-local", title: "Ссылка хранится локально, синхронизация с базой повторится автоматически", text: " · ссылка локальная" }) : null])]),
+          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") })]),
           h("span", { class: "mu-tag " + badgeCls(t), text: labelOf(t) }),
           h("span", { class: "mu-dur mono", text: mmss(f ? t.duration : durOf(t.recipe)) }),
           h("span", { class: "mu-plays mono", title: "прослушиваний", text: t.plays }),
@@ -990,12 +979,6 @@ const Music = (() => {
     addFile.addEventListener("click", () => uploadModal(paint));
     reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); paintDiag(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
     try { rows = await fetchRows(); } catch (e) { list.innerHTML = ""; list.append(h("div", { class: "empty", text: dbErr(e) })); return; }
-    const locals = rows.filter(r => r.localOnly);
-    if (locals.length) {
-      let fixed = 0;
-      for (const r of locals.slice(0, 5)) { if (await syncLocalToDb(r)) fixed++; }
-      if (fixed) { toast("Ссылок синхронизировано с базой: " + fixed, "ok"); rows = await fetchRows(); }
-    }
     Player.setQueue(visible().filter(t => !isBroken(t)), Player.current ? Player.current.id : (visible()[0] || {}).id);
     paint();
     paintDiag();
@@ -1020,10 +1003,9 @@ const Music = (() => {
       if (!last) return;
       const { data } = await SB.from("tracks").select("*").eq("id", last).maybeSingle();
       if (!data) return;
-      const fr = await SB.from("track_files").select("url").eq("track_id", last).maybeSingle();
-      data.fileUrl = fr && fr.data ? fr.data.url : "";
-      const s = srcOf(data);
-      Player.current = { ...data, recipe: data.recipe || {}, src: s, dbSrc: dbSrcOf(data), localOnly: !dbSrcOf(data) && !!s };
+      let s = srcOf(data);
+      if (!s && data.file_kind === "file") s = await resolveUrl(data);
+      Player.current = { ...data, recipe: data.recipe || {}, src: s, dbSrc: dbSrcOf(data) };
       Player.queue = [Player.current];
       Player.index = 0;
       Player.voice = null;

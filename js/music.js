@@ -535,10 +535,15 @@ const Music = (() => {
     }
   }
 
+  const TRANSLIT = { "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya" };
+  const tr = s => String(s).split("").map(ch => { const l = ch.toLowerCase(); return TRANSLIT[l] !== undefined ? TRANSLIT[l] : ch; }).join("");
+  const safeSeg = s => tr(s).replace(/[^a-z0-9.\-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 80);
   async function putFile(file, path) {
-    const { data, error } = await SB.storage.from(BUCKET).upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type || "audio/mpeg" });
+    const clean = String(path).split("/").filter(Boolean).map(safeSeg).filter(Boolean).join("/");
+    if (!clean) throw new Error("пустое имя файла");
+    const { data, error } = await SB.storage.from(BUCKET).upload(clean, file, { cacheControl: "3600", upsert: false, contentType: file.type || "audio/mpeg" });
     if (error) throw new Error(storageMsg(error));
-    return SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
+    return SB.storage.from(BUCKET).getPublicUrl(clean).publicUrl;
   }
 
   function probeDur(f) {

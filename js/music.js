@@ -38,18 +38,22 @@ const Music = (() => {
 
   const Player = {
     el: null, queue: [], index: -1,
-    vol: clamp(parseFloat(Store.get("lug-vol", ".75")), 0, 1, .75),
+    vol: clamp(parseFloat(Store.get("lug-vol", "1")), 0, 1, 1),
     rate: clamp(parseFloat(Store.get("lug-rate", "1")), .5, 2, 1),
     shuffle: Store.get("lug-shuffle", "0") === "1", repeat: Store.get("lug-repeat", "1") === "1",
-    built: false, els: null, liked: new Set(), current: null, vizRaf: null, err: "",
+    built: false, els: null, liked: new Set(), current: null, err: "", buf: false,
+    raf: 0, loopOn: false, wasPlaying: false,
     ensure() {
       if (this.el) return this.el;
       const a = new Audio();
-      a.preload = "metadata";
-      a.addEventListener("play", () => { this.err = ""; this.paint(); this.startViz(); });
-      a.addEventListener("pause", () => { this.paint(); this.stopViz(); });
+      a.preload = "auto";
+      a.addEventListener("play", () => { this.err = ""; this.buf = false; this.paint(); });
+      a.addEventListener("pause", () => { this.buf = false; this.paint(); });
       a.addEventListener("ended", () => { this.paint(); this.onEnded(); });
-      a.addEventListener("error", () => { this.err = "поток не открылся (ссылка мертва или источник закрыл доступ)"; this.paint(); });
+      a.addEventListener("waiting", () => { this.buf = true; this.paint(); });
+      a.addEventListener("playing", () => { this.buf = false; this.paint(); });
+      a.addEventListener("canplay", () => { this.buf = false; this.paint(); });
+      a.addEventListener("error", () => { this.err = "поток не открылся (ссылка мертва или источник закрыл доступ)"; this.buf = false; this.paint(); });
       a.muted = AudioBus.muted;
       a.volume = this.vol;
       a.playbackRate = this.rate;
@@ -59,7 +63,7 @@ const Music = (() => {
     isPlaying() { return !!(this.el && !this.el.paused && !this.el.ended && this.el.readyState > 0); },
     position() { return this.el && isFinite(this.el.currentTime) ? this.el.currentTime : 0; },
     duration() { if (this.el && isFinite(this.el.duration) && this.el.duration > 0) return this.el.duration; return this.current ? num(this.current.duration, 0) : 0; },
-    setQueue(list, id) { this.queue = list.slice(); const i = this.queue.findIndex(t => t.id === id); this.index = i >= 0 ? i : 0; this.paintQueue(); },
+    setQueue(list, id) { this.queue = list.slice(); const i = id == null ? -1 : this.queue.findIndex(t => t.id === id); this.index = i >= 0 ? i : 0; this.paintQueue(); },
     pause() { if (this.el) { try { this.el.pause(); } catch (e) {} } this.paint(); },
     async playTrack(t, queue) {
       if (!t) return;
@@ -68,16 +72,18 @@ const Music = (() => {
       else if (!this.queue.some(x => x.id === t.id)) { this.queue.push(t); this.index = this.queue.length - 1; this.paintQueue(); }
       else this.index = this.queue.findIndex(x => x.id === t.id);
       this.current = t;
+      this.err = ""; this.buf = true;
       const a = this.ensure();
       if (AudioBus.muted) { AudioBus.muted = false; AudioBus.apply(); }
       a.muted = false;
       a.volume = this.vol;
       a.playbackRate = this.rate;
       if (a.getAttribute("data-src") !== t.src) { a.src = t.src; a.setAttribute("data-src", t.src); }
-      try { await a.play(); } catch (e) { toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
+      this.show();
+      this.startLoop();
+      try { await a.play(); this.buf = false; } catch (e) { this.buf = false; toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
       Store.set("lug-last", String(t.id));
       Store.set("lug-playing", "1");
-      this.show();
       this.paint();
       this.paintQueue();
       if (t.id > 0) { SB.rpc("bump_plays", { tid: t.id }).then(() => {}).catch(() => {}); t.plays = int(t.plays, 0) + 1; Bus.emit("tracks"); }
@@ -98,6 +104,36 @@ const Music = (() => {
     },
     onEnded() { if (this.repeat && this.current) { const a = this.ensure(); a.currentTime = 0; a.play().catch(() => {}); } else this.step(1); },
     seek(f) { const a = this.ensure(), d = this.duration(); if (d) { try { a.currentTime = clamp(num(f, 0), 0, 1) * d; } catch (e) {} } },
+    startLoop() {
+      if (this.loopOn) return;
+      this.loopOn = true;
+      const step = () => {
+        if (!this.loopOn) return;
+        this.tick();
+        this.raf = requestAnimationFrame(step);
+      };
+      this.raf = requestAnimationFrame(step);
+    },
+    tick() {
+      const playing = this.isPlaying();
+      if (playing) {
+        const s = this.fakeSpec(performance.now() / 1000);
+        this.drawViz(s);
+        paintBig(s);
+      } else {
+        this.drawViz(null);
+        paintBig(null);
+      }
+      this.tickTime();
+      if (playing !== this.wasPlaying) { this.wasPlaying = playing; this.paint(); this.paintQueue(); }
+    },
+    tickTime() {
+      if (!this.els || !this.current) return;
+      const p = this.position(), d = this.duration() || 1;
+      this.els.cur.textContent = mmss(p);
+      this.els.dur.textContent = mmss(this.duration());
+      if (document.activeElement !== this.els.seek) this.els.seek.value = String(Math.round(clamp(p / d, 0, 1) * 1000));
+    },
     toggleQueue() {
       const d = this.els;
       if (!d) return;
@@ -122,7 +158,7 @@ const Music = (() => {
         h("button", { class: "link-btn", type: "button", text: "очистить", onclick: () => { this.queue = []; this.index = -1; this.paintQueue(); } })
       ]));
       const ul = h("ul", { class: "plq-list" });
-      if (!this.queue.length) ul.append(h("li", { class: "empty", style: { padding: "10px" }, text: "Очередь пуста — добавь треки из списка выше" }));
+      if (!this.queue.length) ul.append(h("li", { class: "empty", text: "Очередь пуста — добавь треки из списка выше" }));
       this.queue.forEach((t, i) => {
         const li = h("li", { class: this.current && this.current.id === t.id && this.isPlaying() ? "on" : "", draggable: "true" }, [
           h("span", { class: "plq-n mono", text: String(i + 1) }),
@@ -153,43 +189,20 @@ const Music = (() => {
       const speed = h("select", {}, [["0.5", "0.5×"], ["0.75", "0.75×"], ["1", "1×"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["2", "2×"]].map(([v, l]) => h("option", { value: v, text: l })));
       speed.value = String(this.rate);
       speed.addEventListener("change", () => { this.rate = clamp(parseFloat(speed.value), .5, 2, 1); Store.set("lug-rate", String(this.rate)); if (this.el) this.el.playbackRate = this.rate; });
-      const vol = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(this.vol * 100)) });
-      vol.addEventListener("input", () => { this.vol = clamp(vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); if (this.el && !AudioBus.muted) this.el.volume = this.vol; });
       const rep = h("button", { class: "btn sm" + (this.repeat ? " pri" : ""), type: "button", text: this.repeat ? "повтор: вкл" : "повтор: выкл" });
       rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); this.paintSett(); });
       const shf = h("button", { class: "btn sm" + (this.shuffle ? " pri" : ""), type: "button", text: this.shuffle ? "вперемешку: вкл" : "вперемешку: выкл" });
       shf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); this.paintSett(); });
       box.append(
         h("div", { class: "pls-row" }, [h("span", { text: "Скорость потока" }), speed]),
-        h("div", { class: "pls-row" }, [h("span", { text: "Громкость" }), vol]),
         h("div", { class: "pls-row" }, [h("span", { text: "Режимы" }), h("span", { class: "row", style: { gap: "6px" } }, [rep, shf])]),
-        h("p", { class: "small muted", style: { lineHeight: "1.55", marginTop: "4px" }, text: "Плеер стримит напрямую с источника: скорость и громкость применяются к потоку на лету, файлы у нас не хранятся и не изменяются." })
+        h("p", { class: "small muted", style: { lineHeight: "1.55", marginTop: "4px" }, text: "Громкость — ползунок на самой панели, он один и работает от 0 до 100 без сюрпризов. Скорость применяется к потоку на лету, файлы у нас не хранятся." })
       );
     },
     fakeSpec(t) {
       const a = new Uint8Array(256);
       for (let i = 0; i < 256; i++) { const x = i / 256; a[i] = clamp(150 * (1 - x) * (.5 + .5 * Math.sin(t * 4.6 + x * 19)) + 42 * Math.sin(t * 2.3 + i * .6) + 55, 0, 255); }
       return a;
-    },
-    startViz() {
-      cancelAnimationFrame(this.vizRaf);
-      const draw = () => {
-        if (!this.isPlaying()) { this.drawViz(null); paintBig(null); return; }
-        const t = performance.now() / 1000;
-        const s = this.fakeSpec(t);
-        this.drawViz(s); paintBig(s);
-        this.tickTime();
-        this.vizRaf = requestAnimationFrame(draw);
-      };
-      this.vizRaf = requestAnimationFrame(draw);
-    },
-    stopViz() { cancelAnimationFrame(this.vizRaf); this.vizRaf = null; this.drawViz(null); paintBig(null); },
-    tickTime() {
-      if (!this.els || !this.current) return;
-      const p = this.position(), d = this.duration() || 1;
-      this.els.cur.textContent = mmss(p);
-      this.els.dur.textContent = mmss(this.duration());
-      if (document.activeElement !== this.els.seek) this.els.seek.value = String(Math.round(clamp(p / d, 0, 1) * 1000));
     },
     build() {
       if (this.built) return;
@@ -204,7 +217,7 @@ const Music = (() => {
       d.title = h("div", { class: "pl-t", text: "Ничего не играет" });
       d.artist = h("div", { class: "pl-a", text: "выбери трек в списке — плеер всегда под рукой" });
       d.cur = h("span", { class: "pl-time mono", text: "0:00" });
-      d.seek = h("input", { class: "pl-seek", type: "range", min: "0", max: "1000", value: "0" });
+      d.seek = h("input", { class: "pl-seek", type: "range", min: "0", max: "1000", value: "0", title: "Перемотка" });
       d.dur = h("span", { class: "pl-time mono", text: "0:00" });
       d.viz = h("canvas", { class: "pl-viz" });
       d.like = h("button", { class: "pl-btn", type: "button", title: "Мне нравится" }, [Icons.el("like")]);
@@ -212,7 +225,7 @@ const Music = (() => {
       d.sett = h("button", { class: "pl-btn sm", type: "button", title: "Настройки звука" }, [Icons.el("gear")]);
       d.shuf = h("button", { class: "pl-btn sm", type: "button", title: "Перемешать", text: "S" });
       d.rep = h("button", { class: "pl-btn sm", type: "button", title: "Повторять", text: "R" });
-      d.vol = h("input", { class: "pl-vol", type: "range", min: "0", max: "100", value: String(Math.round(this.vol * 100)), title: "Громкость" });
+      d.vol = h("input", { class: "pl-vol", type: "range", min: "0", max: "100", step: "1", value: String(Math.round(this.vol * 100)), title: "Громкость " + Math.round(this.vol * 100) + "%" });
       d.open = h("a", { class: "pl-btn sm", href: "#/music", title: "Все аудиозаписи" }, [Icons.el("menu")]);
       d.close = h("button", { class: "pl-btn sm", type: "button", title: "Скрыть плеер", text: "×" });
       d.queueBox = h("div", { class: "pl-queue", hidden: true });
@@ -231,7 +244,13 @@ const Music = (() => {
       d.prev.addEventListener("click", () => this.step(-1));
       d.next.addEventListener("click", () => this.step(1));
       d.seek.addEventListener("input", () => this.seek(d.seek.value / 1000));
-      d.vol.addEventListener("input", () => { this.vol = clamp(d.vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); if (this.el && !AudioBus.muted) this.el.volume = this.vol; });
+      d.vol.addEventListener("input", () => {
+        this.vol = clamp(int(d.vol.value, 100) / 100, 0, 1);
+        Store.set("lug-vol", String(this.vol));
+        const a = this.ensure();
+        if (!AudioBus.muted) { a.volume = this.vol; a.muted = false; }
+        d.vol.title = "Громкость " + Math.round(this.vol * 100) + "%";
+      });
       d.shuf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); });
       d.rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); });
       d.like.addEventListener("click", () => this.current && this.current.id > 0 && toggleLike(this.current, () => this.paint()));
@@ -239,9 +258,10 @@ const Music = (() => {
       d.sett.addEventListener("click", () => this.toggleSett());
       d.close.addEventListener("click", () => { this.pause(); d.root.hidden = true; d.queueBox.hidden = true; d.settBox.hidden = true; document.body.classList.remove("playerbar"); Store.set("lug-playing", "0"); });
       document.addEventListener("click", e => {
-        if (!d.queueBox.hidden && !d.queueBox.contains(e.target) && e.target !== d.queue && !d.queue.contains(e.target)) d.queueBox.hidden = true;
-        if (!d.settBox.hidden && !d.settBox.contains(e.target) && e.target !== d.sett && !d.sett.contains(e.target)) d.settBox.hidden = true;
+        if (!d.queueBox.hidden && !d.queueBox.contains(e.target) && !d.queue.contains(e.target)) d.queueBox.hidden = true;
+        if (!d.settBox.hidden && !d.settBox.contains(e.target) && !d.sett.contains(e.target)) d.settBox.hidden = true;
       });
+      this.startLoop();
       this.paint();
     },
     show() {
@@ -255,8 +275,9 @@ const Music = (() => {
       d.play.innerHTML = "";
       d.play.appendChild(Icons.el(playing ? "pause" : "play"));
       d.play.classList.toggle("on", playing);
+      d.play.title = playing ? "Пауза" : this.buf ? "Буферизация…" : "Играть";
       d.title.textContent = t ? t.title : "Ничего не играет";
-      d.artist.textContent = t ? t.artist + (this.err ? " · " + this.err : "") : "выбери трек в списке — плеер всегда под рукой";
+      d.artist.textContent = t ? t.artist + (this.buf ? " · буферизация…" : this.err ? " · " + this.err : "") : "выбери трек в списке — плеер всегда под рукой";
       d.badge.textContent = t ? provOf(t) : "";
       d.badge.hidden = !t;
       d.badge.className = "pl-badge " + (t ? provCls(t) : "url");
@@ -268,12 +289,14 @@ const Music = (() => {
       d.rep.classList.toggle("on", this.repeat);
       d.art.style.setProperty("--c", t ? (t.provider === "archive" ? "#3fd8ff" : "#ffb703") : "#4a76a8");
       d.art.classList.toggle("spin", playing);
+      d.art.classList.toggle("buf", this.buf);
       d.root.classList.toggle("live", playing);
     },
     drawViz(data) {
       const cv = this.els && this.els.viz;
       if (!cv) return;
       const r = cv.getBoundingClientRect();
+      if (r.width < 4) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(40, Math.round(r.width || 120)), hh = Math.max(16, Math.round(r.height || 30));
       if (cv.width !== w * dpr || cv.height !== hh * dpr) { cv.width = w * dpr; cv.height = hh * dpr; }
@@ -318,7 +341,7 @@ const Music = (() => {
       g.fillStyle = "rgba(220,230,240,.5)";
       g.font = "600 11px Tahoma, sans-serif";
       g.textAlign = "center";
-      g.fillText("ничего не хранится у нас: звук льётся напрямую с источника", w / 2, hh / 2 + 4);
+      g.fillText(Player.buf ? "буферизация потока…" : "ничего не хранится у нас: звук льётся напрямую с источника", w / 2, hh / 2 + 4);
     }
   }
 
@@ -599,7 +622,7 @@ const Music = (() => {
 
   async function diag() {
     const out = [];
-    out.push({ ok: (window.LUG_BUILD || "") === "r11", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
+    out.push({ ok: (window.LUG_BUILD || "") === "r12", text: "сборка интерфейса: " + (window.LUG_BUILD || "НЕ ОПРЕДЕЛЕНА — страница из кэша, жми Ctrl+Shift+R") });
     let arc = true, amsg = "";
     try { const r = await fetch(ARC_SEARCH + "?q=mediatype:(audio)&rows=1&output=json"); if (!r.ok) { arc = false; amsg = "HTTP " + r.status; } }
     catch (e) { arc = false; amsg = String(e && e.message || e); }
@@ -708,7 +731,6 @@ const Music = (() => {
     paint();
     paintDiag();
     paintBig(null);
-    if (Player.isPlaying()) Player.startViz();
     pageOff.push(Bus.on("tracks", () => { if (list.isConnected) paint(); }));
     pageOff.push(Bus.on("undo-music", paintUndo));
   }

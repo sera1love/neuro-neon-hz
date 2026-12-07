@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/vk.css?v=r14">
+<link rel="stylesheet" href="css/vk.css?v=r15">
 </head>
 <body class="guest">
 
@@ -21,7 +21,7 @@
       <h1>ЛУГ помогает тебе <em>оставаться на связи</em> со своими светляками.</h1>
       <p>Стена, сообщения, ответы, друзья, фотографии, аудиозаписи, закладки, свои группы и каталог игр: четыре своих плюс любые flash-игры через Ruffle — просто брось .swf в папку games/.</p>
       <ul class="promo-list">
-        <li><b>Игры</b> — каталог сам находит .swf в games/ и поднимает Ruffle</li>
+        <li><b>Игры</b> — каталог сам находит .swf в репозитории и поднимает Ruffle</li>
         <li><b>Аудиозаписи</b> — стриминг с archive.org и прямых ссылок, плеер как в ВК</li>
         <li><b>Мои ответы</b> — лайки, комментарии, заявки и приглашения в одном месте</li>
         <li><b>Печенька</b> — кто промахнулся, тот выиграл и ест</li>
@@ -59,7 +59,7 @@
         </div>
         <div class="setup" id="setup" hidden>
           <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor: <b>schema.sql</b>, <b>update.sql</b>, <b>bookmarks.sql</b>, <b>music2.sql</b>. Хранилище для музыки не нужно; бакет lug-games для flash-игр — по желанию.</p>
+          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor: <b>schema.sql</b>, <b>update.sql</b>, <b>bookmarks.sql</b>, <b>music2.sql</b>. Хранилище для музыки не нужно; flash-игры берутся прямо из репозитория.</p>
           <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
           <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
           <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
@@ -98,22 +98,22 @@
 <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/build.js?v=r14"></script>
-<script src="js/config.js?v=r14"></script>
-<script src="js/core.js?v=r14"></script>
-<script src="js/icons.js?v=r14"></script>
-<script src="js/auth.js?v=r14"></script>
-<script src="js/social.js?v=r14"></script>
-<script src="js/chat.js?v=r14"></script>
-<script src="js/game.js?v=r14"></script>
-<script src="js/groups.js?v=r14"></script>
-<script src="js/bottle.js?v=r14"></script>
-<script src="js/cookie.js?v=r14"></script>
-<script src="js/slither.js?v=r14"></script>
-<script src="js/answers.js?v=r14"></script>
-<script src="js/music.js?v=r14"></script>
-<script src="js/bookmarks.js?v=r14"></script>
-<script src="js/games.js?v=r14"></script>
-<script src="js/app.js?v=r14"></script>
+<script src="js/build.js?v=r15"></script>
+<script src="js/config.js?v=r15"></script>
+<script src="js/core.js?v=r15"></script>
+<script src="js/icons.js?v=r15"></script>
+<script src="js/auth.js?v=r15"></script>
+<script src="js/social.js?v=r15"></script>
+<script src="js/chat.js?v=r15"></script>
+<script src="js/game.js?v=r15"></script>
+<script src="js/groups.js?v=r15"></script>
+<script src="js/bottle.js?v=r15"></script>
+<script src="js/cookie.js?v=r15"></script>
+<script src="js/slither.js?v=r15"></script>
+<script src="js/answers.js?v=r15"></script>
+<script src="js/music.js?v=r15"></script>
+<script src="js/bookmarks.js?v=r15"></script>
+<script src="js/games.js?v=r15"></script>
+<script src="js/app.js?v=r15"></script>
 </body>
 </html>

@@ -830,3 +830,5 @@ body.night .up-log{background:#101828;border-color:#26334a}
 .mu-diag-line.ok i{color:var(--acid)}
 .mu-diag-line.bad{background:rgba(255,84,112,.12);border:1px solid rgba(255,84,112,.4);color:var(--ink)}
 .mu-diag-line.bad i{color:var(--danger)}
+.mu-local{color:var(--warn);font-size:10px}
+.mu-diag-line.bad i{color:var(--warn)}

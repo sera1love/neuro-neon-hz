@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#4a76a8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>ЛУГ — старая добрая сеть светляков</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234a76a8'/%3E%3Ccircle cx='16' cy='17' r='7' fill='%23ffb703'/%3E%3Ccircle cx='16' cy='17' r='3' fill='%23fff7e0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/vk.css?v=8">
+<link rel="stylesheet" href="css/vk.css?v=r9">
 </head>
 <body class="guest">
 
@@ -58,7 +59,7 @@
         </div>
         <div class="setup" id="setup" hidden>
           <div class="setup-head">Подключение проекта Supabase</div>
-          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor по порядку: <b>schema.sql</b>, <b>update.sql</b>, <b>music.sql</b>, <b>storage.sql</b>, <b>bookmarks.sql</b>. Включи провайдеров в Authentication → Providers.</p>
+          <p>Вставь URL и anon-ключ (Project Settings → API), выполни в SQL Editor по порядку: <b>schema.sql</b>, <b>update.sql</b>, <b>music.sql</b>, <b>storage.sql</b>, <b>bookmarks.sql</b>, <b>fix-src.sql</b>. Включи провайдеров в Authentication → Providers.</p>
           <label class="fld"><span>Project URL</span><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></label>
           <label class="fld"><span>anon public key</span><input id="cfgKey" placeholder="eyJhbGciOi..."></label>
           <button type="button" class="btn-main" id="cfgSave">Сохранить и подключиться</button>
@@ -89,7 +90,7 @@
     </aside>
     <main class="main" id="main"></main>
   </div>
-  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/music">аудиозаписи</a> · <a href="#/bookmarks">закладки</a> · <a href="#/games">игры</a></footer>
+  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/music">аудиозаписи</a> · <a href="#/bookmarks">закладки</a> · <a href="#/games">игры</a> · <span id="buildStamp" class="mono muted"></span></footer>
 </div>
 
 <div id="player"></div>
@@ -97,21 +98,22 @@
 <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=8"></script>
-<script src="js/core.js?v=8"></script>
-<script src="js/icons.js?v=8"></script>
-<script src="js/auth.js?v=8"></script>
-<script src="js/social.js?v=8"></script>
-<script src="js/chat.js?v=8"></script>
-<script src="js/game.js?v=8"></script>
-<script src="js/groups.js?v=8"></script>
-<script src="js/bottle.js?v=8"></script>
-<script src="js/cookie.js?v=8"></script>
-<script src="js/slither.js?v=8"></script>
-<script src="js/answers.js?v=8"></script>
-<script src="js/music.js?v=8"></script>
-<script src="js/bookmarks.js?v=8"></script>
-<script src="js/games.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/build.js?v=r9"></script>
+<script src="js/config.js?v=r9"></script>
+<script src="js/core.js?v=r9"></script>
+<script src="js/icons.js?v=r9"></script>
+<script src="js/auth.js?v=r9"></script>
+<script src="js/social.js?v=r9"></script>
+<script src="js/chat.js?v=r9"></script>
+<script src="js/game.js?v=r9"></script>
+<script src="js/groups.js?v=r9"></script>
+<script src="js/bottle.js?v=r9"></script>
+<script src="js/cookie.js?v=r9"></script>
+<script src="js/slither.js?v=r9"></script>
+<script src="js/answers.js?v=r9"></script>
+<script src="js/music.js?v=r9"></script>
+<script src="js/bookmarks.js?v=r9"></script>
+<script src="js/games.js?v=r9"></script>
+<script src="js/app.js?v=r9"></script>
 </body>
 </html>

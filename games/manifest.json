@@ -1,3 +1,10 @@
 {
-  "games": []
+  "games": [
+    {
+      "file": "Fireboy & Watergirl - The Forest Temple.swf",
+      "title": "Fireboy & Watergirl: The Forest Temple",
+      "desc": "Кооперативная головоломка: управляй двумя персонажами одновременно, решай загадки и собирай кристаллы.",
+      "cover": "https://igroutka.ru/uploads/posts/2020-12/thumbs/1609163734_fireboy-and-watergirl-forest-temple.jpeg"
+    }
+  ]
 }

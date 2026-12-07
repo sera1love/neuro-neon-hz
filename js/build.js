@@ -1,4 +1,4 @@
-window.LUG_BUILD = "r11";
+window.LUG_BUILD = "r12";
 console.info("[lug] build " + window.LUG_BUILD);
 (function () {
   const set = () => {

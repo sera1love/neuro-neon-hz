@@ -1,173 +1,466 @@
 {
   "games": [
     {
+      "file": "3-pandas.swf",
+      "title": "3 pandas",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "3-pandas-in-brazil.swf",
+      "title": "3 pandas in brazil",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "3-pandas-in-fantasy.swf",
+      "title": "3 pandas in fantasy",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "3-pandas-in-japan.swf",
+      "title": "3 pandas in japan",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Bad_Piggies_2.swf",
+      "title": "Bad Piggies 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
       "file": "Cactus_Mccoy.swf",
       "title": "Cactus Mccoy",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "Cactus_Mccoy2.swf",
-      "title": "Cactus Mccoy 2",
+      "title": "Cactus Mccoy2",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "car-eats-car.swf",
+      "title": "Car eats car",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "car-eats-car-2-deluxe.swf",
       "title": "Car eats car 2 deluxe",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "car-eats-car-3.swf",
       "title": "Car eats car 3",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "earn-to-die.swf",
+      "title": "Earn to die",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "earn-to-die-2-exodus.swf",
+      "title": "Earn to die 2 exodus",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "earn-to-die-2012.swf",
+      "title": "Earn to die 2012",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Escaping_the_Prison.swf",
+      "title": "Escaping the Prison",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "Final_Fantasy_Sonic_X6.swf",
       "title": "Final Fantasy Sonic X6",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "Fireboy & Watergirl - The Forest Temple.swf",
       "title": "Fireboy & Watergirl The Forest Temple",
-      "desc": "Кооперативная головоломка: управляй двумя персонажами одновременно, решай загадки и собирай кристаллы.",
+      "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "Fireboy_and_Watergirl_in_the_Ice_Temple_3.swf",
+      "title": "Fireboy and Watergirl in the Ice Temple 3",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "fireboy-and-watergirl-treasure.swf",
+      "title": "Fireboy and watergirl treasure",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Fireboy_Watergirl_2_in_The_Light_Temple.swf",
+      "title": "Fireboy Watergirl 2 in The Light Temple",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Fireboy_Watergirl_in_the_Forest_Temple_3.swf",
+      "title": "Fireboy Watergirl in the Forest Temple 3",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "FlashPlayerRu_17073.swf",
-      "title": "Mario",
+      "title": "FlashPlayerRu 17073",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "Happy_Wheels.swf",
+      "title": "Happy Wheels",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "Hobo.swf",
-      "title": "Hobo 1",
+      "title": "Hobo",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "Hobo_3_wanted.swf",
-      "title": "Hobo 3",
+      "title": "Hobo 3 wanted",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "Hobo_4_Total_War.swf",
+      "title": "Hobo 4 Total War",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Hobo_5_space_brawls.swf",
+      "title": "Hobo 5 space brawls",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "Hobo_6_Hell.swf",
-      "title": "Hobo 6",
+      "title": "Hobo 6 Hell",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "Hobo_7_heaven.swf",
-      "title": "Hobo 7",
+      "title": "Hobo 7 heaven",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "Hobo_Prison_Brawl.swf",
-      "title": "Hobo Prison",
+      "title": "Hobo Prison Brawl",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "home-sheep-home-2.swf",
+      "title": "Home sheep home 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "home-sheep-home-2-lost-underground.swf",
+      "title": "Home sheep home 2 lost underground",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "jacksmith-14015.swf",
       "title": "Jacksmith",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "Mario-s_Adventure.swf",
+      "title": "Mario s Adventure",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "MineBlocks.swf",
+      "title": "MineBlocks",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "minecraft-tower-defence-hacked.swf",
+      "title": "Minecraft tower defence hacked",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "minecraft-tower-defense-2.swf",
+      "title": "Minecraft tower defense 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Mixed_World.swf",
+      "title": "Mixed World",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Murder.swf",
+      "title": "Murder",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "plants-vs-zombies-2.swf",
+      "title": "Plants vs zombies 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Red_Ball_4-Vol-1.swf",
+      "title": "Red Ball 4 Vol 1",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Red_Ball_4-Vol-2.swf",
+      "title": "Red Ball 4 Vol 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Red_Ball_4-Vol-3.swf",
+      "title": "Red Ball 4 Vol 3",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "snail-bob-1.swf",
       "title": "Snail bob 1",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "snail-bob-2.swf",
+      "title": "Snail bob 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "snail-bob-3.swf",
+      "title": "Snail bob 3",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "snail-bob-4-space.swf",
+      "title": "Snail bob 4 space",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "snail-bob-5.swf",
+      "title": "Snail bob 5",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "SparkChess.swf",
+      "title": "SparkChess",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "strike-force-heroes.swf",
+      "title": "Strike force heroes",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "strike-force-heroes-2.swf",
+      "title": "Strike force heroes 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "strike-force-kitty.swf",
+      "title": "Strike force kitty",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "strike-force-kitty-2.swf",
+      "title": "Strike force kitty 2",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "strike-force-kitty-last-stand.swf",
       "title": "Strike force kitty last stand",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "strike-force-kitty-league.swf",
       "title": "Strike force kitty league",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "super-mario-flash.swf",
-      "title": "Super mario",
+      "title": "Super mario flash",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "Super_Mario_Fright_Night.swf",
+      "title": "Super Mario Fright Night",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "Swords_and_Souls.swf",
+      "title": "Swords and Souls",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "The_Binding_of_Isaac-Wrath_of_the_Lamb.swf",
+      "title": "The Binding of Isaac Wrath of the Lamb",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "veselaya_ferma.swf",
+      "title": "Veselaya ferma",
+      "desc": "",
+      "width": 0,
+      "height": 0
     },
     {
       "file": "wheely.swf",
       "title": "Wheely",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "wheely-2.swf",
       "title": "Wheely 2",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "wheely-3.swf",
       "title": "Wheely 3",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
     },
     {
       "file": "wheely-4-time-travel-17687.swf",
       "title": "Wheely 4",
       "desc": "",
       "width": 0,
-      "height": 0,
-      "cover": ""
+      "height": 0
+    },
+    {
+      "file": "wheely-5-armageddon.swf",
+      "title": "Wheely 5",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "wheely-6-fairytale.swf",
+      "title": "Wheely 6",
+      "desc": "",
+      "width": 0,
+      "height": 0
+    },
+    {
+      "file": "whilly8.swf",
+      "title": "Whilly 8",
+      "desc": "",
+      "width": 0,
+      "height": 0
     }
   ]
-}
 }

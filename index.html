@@ -86,17 +86,24 @@
     <aside class="side">
       <ul class="nav" id="nav"></ul>
       <div class="side-box"><div class="side-head">Кто в сети</div><ul id="onlineList" class="mini-people"></ul></div>
-      <div class="side-ad"><b>Каталог игр</b><span>Четыре своих и бесконечно flash-игр: брось .swf в games/ и он появится сам.</span><a href="#/games">играть →</a></div>
+      <div class="side-ad"><b>Каталог игр</b><span>Любые игры на ваш вкус.</span><a href="#/games">играть →</a></div>
     </aside>
     <main class="main" id="main"></main>
   </div>
-  <footer class="foot wrap">ЛУГ · сделано с любовью к старым интерфейсам · <a href="#/settings">настройки</a> · <a href="#/music">аудиозаписи</a> · <a href="#/bookmarks">закладки</a> · <a href="#/games">игры</a> · <span id="buildStamp" class="mono muted"></span></footer>
+  <footer class="foot wrap">ЛУГ · сделано с любовью · <a href="#/settings">настройки</a> · <a href="#/music">аудиозаписи</a> · <a href="#/bookmarks">закладки</a> · <a href="#/games">игры</a> · <span id="buildStamp" class="mono muted"></span></footer>
 </div>
 
 <div id="player"></div>
 <div id="toasts" class="toasts"></div>
 <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
 
+<script>
+  window.RufflePlayer = window.RufflePlayer || {};
+  window.RufflePlayer.config = {
+    "quality": "low" // или "medium"
+  };
+</script>
+  
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/build.js?v=r15"></script>
 <script src="js/config.js?v=r15"></script>

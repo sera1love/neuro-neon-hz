@@ -150,6 +150,7 @@ const Music = (() => {
     this.startLoop();
     this.session = { id: t.id, acc: 0, last: 0, counted: false };
     try { await a.play(); this.buf = false; } catch (e) { this.buf = false; toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
+    try { await a.play(); this.buf = false; this.applyAudio(); } catch (e) { this.buf = false; toastOnce("play", "Браузер не дал звук или поток недоступен: " + (e && e.message || ""), "warn"); }
     Store.set("lug-last", String(t.id));
     Store.set("lug-playing", "1");
     this.paint();

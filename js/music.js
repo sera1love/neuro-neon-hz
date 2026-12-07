@@ -15,7 +15,7 @@ const Music = (() => {
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   const mmss = s => { s = Math.max(0, Math.floor(num(s, 0))); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   const durOf = r => Math.round(clamp(int(r && r.bars, 16), 4, 48) * 4 * 60 / clamp(int(r && r.tempo, 90), 50, 180));
-  const isFile = t => !!(t && t.src);
+  const isFile = t => !!(t && String(t.src || "").indexOf("http") === 0);
   const labelOf = t => isFile(t) ? "MP3" : (MOODS[t.recipe && t.recipe.mood] || MOODS.night).ru;
   const sizeOf = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " МБ" : b >= 1024 ? Math.round(b / 1024) + " КБ" : b + " Б";
   const unlock = () => { if (Core.ensure() && Core.ctx && Core.ctx.state === "suspended") { try { Core.ctx.resume(); } catch (e) {} } };
@@ -33,6 +33,7 @@ const Music = (() => {
     apply() {
       this.ctxs.forEach(c => { try { this.muted ? c.suspend() : c.resume(); } catch (e) {} });
       if (Core.ctx && Core.gain) Core.gain.gain.setTargetAtTime(this.muted ? 0 : Player.vol, Core.ctx.currentTime, .05);
+      if (FileV.el) { FileV.el.muted = this.muted; if (!this.muted) FileV.el.volume = clamp(Player.vol, 0, 1); }
       const b = el("globalSound");
       if (b) { Icons.set(b, this.muted ? "sndOff" : "sndOn"); b.classList.toggle("off", this.muted); b.title = this.muted ? "Звук выключен — включить" : "Звук включён — выключить всё"; }
     },
@@ -40,7 +41,11 @@ const Music = (() => {
     start() {
       this.patch();
       clearInterval(this.timer);
-      this.timer = setInterval(() => { if (this.muted) this.ctxs.forEach(c => { try { if (c.state === "running") c.suspend(); } catch (e) {} }); }, 900);
+      this.timer = setInterval(() => {
+        if (!this.muted) return;
+        this.ctxs.forEach(c => { try { if (c.state === "running") c.suspend(); } catch (e) {} });
+        if (FileV.el) FileV.el.muted = true;
+      }, 900);
       const b = el("globalSound");
       if (b) { b.hidden = false; Icons.set(b, this.muted ? "sndOff" : "sndOn"); b.classList.toggle("off", this.muted); b.onclick = () => this.toggle(); }
     }
@@ -82,7 +87,8 @@ const Music = (() => {
   const Gen = {
     recipe: null, mood: null, prog: [], melody: [], playing: false, step: 0, nextT: 0, startT: 0, offset: 0, timer: null,
     load(r) {
-      const src = r || {};
+      const src = r && typeof r === "object" && Object.keys(r).length ? r : null;
+      if (!src) { this.recipe = null; this.playing = false; return; }
       const mood = MOODS[src.mood] || MOODS.night;
       this.mood = mood;
       this.recipe = { seed: int(src.seed, 1234), mood: MOODS[src.mood] ? src.mood : "night", tempo: clamp(int(src.tempo, mood.tempo), 50, 180), scale: SCALES[src.scale] ? src.scale : mood.scale, bars: clamp(int(src.bars, mood.bars), 4, 48), drums: src.drums !== false, bass: src.bass !== false, arp: src.arp !== false, pad: src.pad !== false, lead: src.lead !== false };
@@ -93,7 +99,7 @@ const Music = (() => {
       this.melody = [];
       for (let i = 0; i < total; i++) { const on = i % 2 === 0 ? rnd() < .62 : rnd() < .22; this.melody.push(on ? sc[Math.floor(rnd() * sc.length)] + (rnd() < .3 ? 12 : 0) : null); }
       if (Core.wet) Core.wet.gain.value = mood.wet;
-      this.step = 0; this.offset = 0; this.playing = false;
+      this.step = 0; this.offset = 0;
     },
     tone(freq, t, dur, type, vol, cut, det) {
       const c = Core.ctx;
@@ -138,7 +144,7 @@ const Music = (() => {
       if (r.drums) { const d = m.drums; if (pos === 0 || pos === 4) this.kick(t, .3 * d); if (pos === 2 || pos === 6) this.hit(t, .16, .16 * d, 1900, .9); this.hit(t, pos % 2 ? .035 : .055, (pos % 2 ? .035 : .06) * d, 7600, 1.6, "highpass"); }
     },
     tick() {
-      if (!this.playing || !Core.ctx) return;
+      if (!this.playing || !Core.ctx || !this.recipe) return;
       const spb = 60 / this.recipe.tempo / 2;
       const total = this.recipe.bars * 8;
       let guard = 0;
@@ -150,7 +156,8 @@ const Music = (() => {
       }
     },
     async play() {
-      if (!Core.ensure() || !this.recipe) return false;
+      if (!this.recipe) return false;
+      if (!Core.ensure()) return false;
       if (AudioBus.muted) { AudioBus.muted = false; AudioBus.apply(); }
       try { await Core.ctx.resume(); } catch (e) {}
       this.playing = true;
@@ -168,53 +175,47 @@ const Music = (() => {
   };
 
   const FileV = {
-    buf: null, node: null, playing: false, offset: 0, startT: 0, loadErr: "",
-    stopNode() {
-      if (this.node) { try { this.node.onended = null; this.node.stop(); } catch (e) {} this.node = null; }
-      this.playing = false;
+    el: null, playing: false, err: "",
+    ensure() {
+      if (this.el) return this.el;
+      const a = new Audio();
+      a.preload = "metadata";
+      a.addEventListener("ended", () => { this.playing = false; Player.paint(); Player.onEnded(); });
+      a.addEventListener("play", () => { this.playing = true; this.err = ""; Player.paint(); });
+      a.addEventListener("pause", () => { this.playing = false; Player.paint(); });
+      a.addEventListener("error", () => { this.err = "элемент не смог открыть файл (проверь ссылку на файл в карточке записи)"; this.playing = false; Player.paint(); });
+      a.muted = AudioBus.muted;
+      a.volume = clamp(Player.vol, 0, 1);
+      this.el = a;
+      return a;
     },
-    async load(url) {
-      this.loadErr = "";
-      this.stopNode();
-      this.buf = null;
-      if (!Core.ensure()) { this.loadErr = "браузер не дал WebAudio"; return false; }
-      try {
-        const resp = await fetch(url, { mode: "cors" });
-        if (!resp.ok) { this.loadErr = "хранилище ответило HTTP " + resp.status; return false; }
-        const ab = await resp.arrayBuffer();
-        const buf = await new Promise((res, rej) => {
-          try {
-            const p = Core.ctx.decodeAudioData(ab, res, rej);
-            if (p && p.then) p.then(res, rej);
-          } catch (e) { rej(e); }
-        });
-        if (!buf || !buf.duration) { this.loadErr = "файл распался при декодировании"; return false; }
-        this.buf = buf;
-        this.offset = 0;
-        return true;
-      } catch (e) {
-        this.loadErr = String(e && e.message || e);
-        return false;
-      }
+    load(url) {
+      const a = this.ensure();
+      this.err = "";
+      if (a.getAttribute("data-src") !== url) { a.src = url; a.setAttribute("data-src", url); a.load(); }
+      return new Promise(res => {
+        if (a.readyState >= 1) return res(true);
+        let done = false;
+        const ok = () => { if (done) return; done = true; clean(); res(true); };
+        const bad = () => { if (done) return; done = true; clean(); res(false); };
+        const clean = () => { a.removeEventListener("loadedmetadata", ok); a.removeEventListener("error", bad); };
+        a.addEventListener("loadedmetadata", ok);
+        a.addEventListener("error", bad);
+        setTimeout(() => { a.readyState >= 1 ? ok() : bad(); }, 12000);
+      });
     },
     async play() {
-      if (!this.buf) return false;
+      const a = this.ensure();
       if (AudioBus.muted) { AudioBus.muted = false; AudioBus.apply(); }
-      try { await Core.ctx.resume(); } catch (e) {}
-      this.stopNode();
-      const s = Core.ctx.createBufferSource();
-      s.buffer = this.buf;
-      s.connect(Core.bus);
-      const off = clamp(this.offset, 0, Math.max(0, this.buf.duration - .05));
-      s.onended = () => { if (this.playing && s === this.node) { this.playing = false; this.offset = 0; Player.onEnded(); } };
-      try { s.start(0, off); } catch (e) { this.loadErr = String(e && e.message || e); return false; }
-      this.node = s; this.playing = true; this.startT = Core.ctx.currentTime; this.offset = off;
-      return true;
+      a.muted = false;
+      a.volume = clamp(Player.vol, 0, 1);
+      try { await a.play(); this.playing = true; return true; }
+      catch (e) { this.err = String(e && e.message || e); this.playing = false; return false; }
     },
-    pause() { if (!this.playing) return; this.offset = this.position(); this.stopNode(); },
-    position() { if (!this.buf) return 0; if (!this.playing || !Core.ctx) return clamp(this.offset, 0, this.buf.duration); return clamp(this.offset + (Core.ctx.currentTime - this.startT), 0, this.buf.duration); },
-    duration() { return this.buf ? this.buf.duration : 0; },
-    seek(f) { const d = this.duration(); if (!d) return; const was = this.playing; this.offset = clamp(num(f, 0), 0, 1) * d; if (was) this.play(); }
+    pause() { if (this.el) { try { this.el.pause(); } catch (e) {} } this.playing = false; },
+    position() { return this.el && isFinite(this.el.currentTime) ? this.el.currentTime : 0; },
+    duration() { return this.el && isFinite(this.el.duration) && this.el.duration > 0 ? this.el.duration : 0; },
+    seek(f) { const d = this.duration(); if (this.el && d) { try { this.el.currentTime = clamp(num(f, 0), 0, 1) * d; } catch (e) {} } }
   };
 
   const Player = {
@@ -257,7 +258,12 @@ const Music = (() => {
       d.prev.addEventListener("click", () => this.step(-1));
       d.next.addEventListener("click", () => this.step(1));
       d.seek.addEventListener("input", () => { if (this.voice) this.voice.seek(d.seek.value / 1000); });
-      d.vol.addEventListener("input", () => { this.vol = clamp(d.vol.value / 100, 0, 1); Store.set("lug-vol", String(this.vol)); if (Core.gain && !AudioBus.muted) Core.gain.gain.setTargetAtTime(this.vol, Core.ctx.currentTime, .05); });
+      d.vol.addEventListener("input", () => {
+        this.vol = clamp(d.vol.value / 100, 0, 1);
+        Store.set("lug-vol", String(this.vol));
+        if (Core.gain && !AudioBus.muted) Core.gain.gain.setTargetAtTime(this.vol, Core.ctx.currentTime, .05);
+        if (FileV.el && !AudioBus.muted) FileV.el.volume = this.vol;
+      });
       d.shuf.addEventListener("click", () => { this.shuffle = !this.shuffle; Store.set("lug-shuffle", this.shuffle ? "1" : "0"); this.paint(); });
       d.rep.addEventListener("click", () => { this.repeat = !this.repeat; Store.set("lug-repeat", this.repeat ? "1" : "0"); this.paint(); });
       d.like.addEventListener("click", () => this.current && toggleLike(this.current, () => this.paint()));
@@ -283,22 +289,17 @@ const Music = (() => {
         this.voice = FileV;
         const loaded = await FileV.load(t.src);
         if (!loaded) {
-          this.voice = null;
-          toast("Не удалось открыть файл «" + t.title + "»: " + (FileV.loadErr || "неизвестная ошибка") + ". Проверь, что выполнен supabase/storage.sql и запись видна в списке.", "err");
+          toast("Файл не открылся: " + (FileV.err || "ссылка битая") + ". Открой ссылку на файл из карточки записи в новой вкладке — если там 404, перезалей трек.", "err");
           this.paint();
           return;
         }
         ok = await FileV.play();
+        if (!ok) toast("Браузер не дал звук: " + (FileV.err || ""), "warn");
       } else {
         this.voice = Gen;
         Gen.load(t.recipe);
+        if (!Gen.recipe) { toast("У записи нет партитуры — это битая строка", "err"); this.voice = null; this.paint(); return; }
         ok = await Gen.play();
-      }
-      if (!ok) toast("Браузер не дал звук — нажми ещё раз", "warn");
-      if (Core.ctx && Core.ctx.state === "suspended") {
-        const wake = () => { unlock(); window.removeEventListener("pointerdown", wake); window.removeEventListener("keydown", wake); };
-        window.addEventListener("pointerdown", wake);
-        window.addEventListener("keydown", wake);
       }
       Store.set("lug-last", String(t.id));
       Store.set("lug-playing", "1");
@@ -319,8 +320,8 @@ const Music = (() => {
       unlock();
       this.stopAllVoices();
       let ok = false;
-      if (isFile(this.current)) { this.voice = FileV; if (!FileV.buf) { const l = await FileV.load(this.current.src); if (!l) { toast("Файл не открылся: " + (FileV.loadErr || ""), "err"); return; } } ok = await FileV.play(); }
-      else { this.voice = Gen; if (!Gen.recipe) Gen.load(this.current.recipe); ok = await Gen.play(); }
+      if (isFile(this.current)) { this.voice = FileV; const l = await FileV.load(this.current.src); if (!l) { toast("Файл не открылся: " + (FileV.err || ""), "err"); return; } ok = await FileV.play(); }
+      else { this.voice = Gen; Gen.load(this.current.recipe); ok = await Gen.play(); }
       if (!ok) toast("Браузер не дал звук", "warn");
       this.startViz(); this.paint();
     },
@@ -332,15 +333,32 @@ const Music = (() => {
       this.playTrack(this.queue[i]);
     },
     onLoop() { if (!this.repeat) setTimeout(() => { if (Player.voice === Gen && Gen.playing) this.step(1); }, 30); },
-    onEnded() { if (this.repeat && this.voice === FileV) FileV.play(); else this.step(1); },
+    onEnded() { if (this.repeat && this.voice === FileV) { FileV.seek(0); FileV.play(); } else this.step(1); },
     position() { return this.voice ? this.voice.position() : 0; },
     duration() { if (!this.current) return 0; return this.voice === FileV ? FileV.duration() : durOf(this.current.recipe); },
+    fakeSpec(t) {
+      const a = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = i / 256;
+        a[i] = clamp(140 * (1 - x) * (.55 + .45 * Math.sin(t * 5 + x * 22)) + 46 * Math.sin(t * 2.7 + i * .7) + 60, 0, 255);
+      }
+      return a;
+    },
     startViz() {
       cancelAnimationFrame(this.vizRaf);
       const data = new Uint8Array(256), wave = new Uint8Array(512);
       const draw = () => {
         if (!this.isPlaying()) { this.drawViz(null, null); paintBig(null, null); return; }
-        if (Core.analyser) { Core.analyser.getByteFrequencyData(data); Core.analyser.getByteTimeDomainData(wave); this.drawViz(data, wave); paintBig(data, wave); }
+        if (this.voice === FileV) {
+          const t = performance.now() / 1000;
+          this.drawViz(this.fakeSpec(t), null);
+          paintBig(this.fakeSpec(t * 1.1), null);
+        } else if (Core.analyser) {
+          Core.analyser.getByteFrequencyData(data);
+          Core.analyser.getByteTimeDomainData(wave);
+          this.drawViz(data, wave);
+          paintBig(data, wave);
+        }
         this.tickTime();
         this.vizRaf = requestAnimationFrame(draw);
       };
@@ -419,12 +437,6 @@ const Music = (() => {
       grd.addColorStop(0, "#3b6289"); grd.addColorStop(.5, "#5b88bd"); grd.addColorStop(1, "#ffd166");
       g.fillStyle = grd;
       g.fillRect(i * (w / n) + 1.5, hh - bh - 4, w / n - 3, bh);
-    }
-    if (wave) {
-      g.strokeStyle = "rgba(255,209,102,.7)"; g.lineWidth = 1.4;
-      g.beginPath();
-      for (let i = 0; i < wave.length; i += 4) { const x = i / wave.length * w, y = hh / 2 + (wave[i] - 128) / 128 * (hh * .34); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
-      g.stroke();
     }
     if (!Player.isPlaying()) {
       g.fillStyle = "rgba(220,230,240,.5)";
@@ -527,7 +539,7 @@ const Music = (() => {
         const row = { ...data, likes: 0, liked: false, owner_p: ME };
         rows = rows.filter(x => x.id !== data.id);
         rows.unshift(row);
-        toast("Загрузка готова, включаем твой трек", "ok");
+        toast("Готово, включаем твой трек", "ok");
         close();
         refresh();
         Player.playTrack(row, visible());
@@ -674,7 +686,8 @@ const Music = (() => {
         h("tr", {}, [h("td", { text: "Отметок:" }), h("td", { text: String(t.likes) })]),
         h("tr", {}, [h("td", { text: "Загрузил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
-      h("p", { class: "small muted", style: { marginTop: "10px", lineHeight: "1.6" }, text: f ? "Файл лежит в публичном бакете lug-tracks: плеер скачивает его и прогоняет через общий микшер, поэтому слышно у всех и визуализатор живой." : "Запись не файл, а партитура: браузер собирает её вживую из зерна " + t.recipe.seed + ", поэтому она звучит одинаково у всех и весит меньше килобайта." }),
+      f ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть сам файл в новой вкладке" }), h("span", { class: "muted", text: " — если там звук есть, а в плеере нет, пиши ошибку из консоли" })]) : null,
+      h("p", { class: "small muted", style: { marginTop: "10px", lineHeight: "1.6" }, text: f ? "Файл лежит в публичном бакете lug-tracks и играется обычным аудиоэлементом — без декодеров и CORS-фокусов." : "Запись не файл, а партитура: браузер собирает её вживую из зерна " + (t.recipe.seed || 0) + ", поэтому она звучит одинаково у всех и весит меньше килобайта." }),
       h("div", { class: "row", style: { marginTop: "12px" } }, [
         h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]),
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
@@ -709,13 +722,14 @@ const Music = (() => {
     sort.value = view.sort;
     const addGen = h("button", { class: "btn", type: "button" }, [Icons.el("plus"), " Своя партитура"]);
     const addFile = h("button", { class: "btn pri", type: "button" }, [Icons.el("upload"), " Загрузить mp3"]);
+    const reloadBtn = h("button", { class: "btn sm", type: "button", text: "обновить список" });
     const tabs = h("div", { class: "tabs" });
     const undo = h("div", { class: "mu-undo" });
     const list = h("div", { class: "bx-body mu-list" });
     main.append(h("section", { class: "box" }, [
       h("div", { class: "bx-head" }, ["Мои аудиозаписи", h("span", { class: "r" }, [h("span", { class: "small muted", text: "файлы и живые партитуры" })])]),
       tabs,
-      h("div", { class: "bx-body" }, [bigCv, h("div", { class: "row", style: { marginTop: "10px" } }, [search, sort, addGen, addFile]), undo]),
+      h("div", { class: "bx-body" }, [bigCv, h("div", { class: "row", style: { marginTop: "10px" } }, [search, sort, addGen, addFile, reloadBtn]), undo]),
       list
     ]));
     const refresh = () => paint();
@@ -737,7 +751,7 @@ const Music = (() => {
           h("span", { class: "mu-grip", text: view.sort === "custom" ? "=" : "" }),
           playBtn,
           h("span", { class: "mu-n mono", text: String(i + 1) }),
-          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") })]),
+          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") + (f && !t.src ? " · НЕТ ФАЙЛА" : "") })]),
           h("span", { class: "mu-tag" + (f ? " file" : ""), text: labelOf(t) }),
           h("span", { class: "mu-dur mono", text: mmss(f ? t.duration : durOf(t.recipe)) }),
           h("span", { class: "mu-plays mono", title: "прослушиваний", text: t.plays }),
@@ -781,6 +795,7 @@ const Music = (() => {
     sort.addEventListener("change", () => { view.sort = sort.value; if (view.sort === "custom" && !order().length) setOrder(rows.map(t => t.id)); Store.setJson("lug-music-view", view); paint(); });
     addGen.addEventListener("click", () => editor(null, paint));
     addFile.addEventListener("click", () => uploadModal(paint));
+    reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
     try { rows = await fetchRows(); } catch (e) { list.innerHTML = ""; list.append(h("div", { class: "empty", text: dbErr(e) })); return; }
     Player.setQueue(visible(), Player.current ? Player.current.id : (visible()[0] || {}).id);
     paint();
@@ -788,8 +803,6 @@ const Music = (() => {
     if (Player.isPlaying()) Player.startViz();
     pageOff.push(Bus.on("tracks", () => { if (list.isConnected) paint(); }));
     pageOff.push(Bus.on("undo-music", paintUndo));
-    const iv = setInterval(() => { if (list.isConnected && !document.hidden) paint(); }, 4000);
-    pageOff.push(() => clearInterval(iv));
   }
 
   function leavePage() {

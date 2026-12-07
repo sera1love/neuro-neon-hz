@@ -1,12 +1,103 @@
 const Games = (() => {
-  const CATALOG = [
-    { k: "meadow", ic: "spark", name: "Неоновый луг", room: "meadow", unit: "★ ", tint: "#7c4dff", desc: "Бесконечный ночной луг для любого числа светляков. Собирай искры, вливай их в маяки, качай восемь апгрейдов и не дай теням выпить твой жар. Каждые четыре маяка — новая ночь.", rules: ["WASD — лететь, Shift — рывок за энергию", "E держать у маяка — вливать, вдвоём резонанс ×1.5", "Space — импульс: отбрасывает соседей и оглушает теней", "F — перелёт к зажжённому маяку, Q — подарить энергию"] },
-    { k: "bottle", ic: "bottle", name: "Бутылочка", room: "bottle", unit: "★ ", tint: "#c2417f", desc: "Та самая бутылочка. Крутишь — горлышко указывает на человека, выбираешь ему действие из трёх, он принимает или уворачивается. Никакой правды на слово: всё происходит здесь и попадает в ленту.", rules: ["Пробел или кнопка — крутить бутылку", "Клавиши 1–3 — выбрать действие из карточек", "Цель решает: принять или отбиться", "Принято — очки обоим, уворот — очки только цели"] },
-    { k: "cookie", ic: "cookie", name: "Печенька", room: "cookie", unit: "", tint: "#b07a2a", desc: "Взбиваешь сливки и ловишь метку в зелёной зоне. Промахнулся — сливки шлёпаются на печеньку, и ты не проиграл, а выиграл: обязан её съесть. Съеденные печеньки и есть очки.", rules: ["Пробел или клик по сцене — старт и стоп метки", "Попал в зону — миска идёт дальше", "Промахнулся — забираешь печеньку и ешь её", "Каждый раунд зона уже, а метка быстрее"] },
-    { k: "slither", ic: "snake", name: "Слизарио", room: "slither", unit: "длина ", tint: "#2f9e6e", desc: "Неоновая арена на 340 искр. Ведёшь змейку мышью, жмёшь ускорение за собственную длину и подрезаешь чужаков. Врезался головой в чужое тело — рассыпался, но рекорд остаётся.", rules: ["Мышь или WASD — поворот головы", "Shift, пробел или зажатая кнопка — ускорение", "Ускорение тратит длину, еда её возвращает", "Головой в чужое тело — рассыпаешься искрами"] }
+  const BUILT = [
+    { id: "meadow", kind: "html5", title: "Неоновый луг", icon: "spark", tint: "#7c4dff", score: "meadow", unit: "★ ", desc: "Бесконечный ночной луг для любого числа светляков: искры, маяки, тени, восемь апгрейдов и новая ночь каждые четыре маяка.", rules: ["WASD — лететь, Shift — рывок за энергию", "E держать у маяка — вливать, вдвоём резонанс ×1.5", "Space — импульс: отбрасывает соседей и оглушает теней", "F — перелёт к зажжённому маяку, Q — подарить энергию"] },
+    { id: "bottle", kind: "html5", title: "Бутылочка", icon: "bottle", tint: "#c2417f", score: "bottle", unit: "★ ", desc: "Горлышко указывает на человека, ты выбираешь действие из трёх, он принимает или уворачивается. Всё попадает в ленту, очарование копится.", rules: ["Пробел или кнопка — крутить бутылку", "Клавиши 1–3 — выбрать действие из карточек", "Цель решает: принять или отбиться", "Принято — очки обоим, уворот — очки только цели"] },
+    { id: "cookie", kind: "html5", title: "Печенька", icon: "cookie", tint: "#b07a2a", score: "cookie", unit: "🍪 ", desc: "Взбиваешь сливки и ловишь метку в зелёной зоне. Промахнулся — сливки на печеньке, и ты не проиграл, а выиграл: обязан съесть.", rules: ["Пробел или клик по сцене — старт и стоп метки", "Попал в зону — миска идёт дальше", "Промахнулся — забираешь печеньку и ешь", "Каждый раунд зона уже, метка быстрее"] },
+    { id: "slither", kind: "html5", title: "Слизарио", icon: "snake", tint: "#2f9e6e", score: "slither", unit: "длина ", desc: "Неоновая арена: ведёшь змейку, жмёшь ускорение за собственную длину, подрезаешь чужаков и собираешь их искры после столкновений.", rules: ["Мышь или WASD — поворот головы", "Shift, пробел или кнопка GAZ — ускорение", "Ускорение тратит длину, еда возвращает", "Головой в чужое тело — рассыпаешься"] }
   ];
+  const LAUNCH = {
+    meadow: (m, room) => MG.start(room),
+    bottle: (m, room) => Bottle.start(m, room),
+    cookie: (m, room) => Cookie.start(m, room),
+    slither: (m, room) => Slither.start(m, room)
+  };
+  let swfList = [], swfPlayer = null, swfWrap = null, view = "catalog", current = null, currentRoom = "", pageOff = [], scanTimer = 0, lastScanSig = "";
+  let mount = null, playBox = null, catBox = null, boardBox = null, headTitle = null, headBadge = null, roomInput = null, restartBtn = null, fsBtn = null, reloadBtn = null, boardHead = null;
+
   const origTeardown = MG.teardown;
-  let current = "meadow", mount = null, lbBody = null;
+  const swfPlays = () => { const o = Store.json("lug-swf-plays", {}); return o && typeof o === "object" ? o : {}; };
+  const bumpSwfPlay = id => { const o = swfPlays(); o[id] = int(o[id], 0) + 1; Store.setJson("lug-swf-plays", o); };
+  const pretty = f => { const base = String(f).replace(/\.swf$/i, "").replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim(); return base ? base.charAt(0).toUpperCase() + base.slice(1) : base; };
+
+  function stopSwf() {
+    if (swfPlayer) {
+      try { if (typeof swfPlayer.destroy === "function") swfPlayer.destroy(); } catch (e) {}
+      try { swfPlayer.remove(); } catch (e) {}
+      swfPlayer = null;
+    }
+    if (swfWrap) swfWrap.innerHTML = "";
+  }
+  function stopAll() {
+    try { origTeardown(); } catch (e) {}
+    try { Bottle.teardown(); } catch (e) {}
+    try { Cookie.teardown(); } catch (e) {}
+    try { Slither.teardown(); } catch (e) {}
+    stopSwf();
+  }
+
+  let ruffleP = null;
+  function loadRuffle() {
+    if (ruffleP) return ruffleP;
+    ruffleP = new Promise((res, rej) => {
+      const srcs = ["ruffle/ruffle.js", "https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"];
+      let i = 0;
+      const next = () => {
+        if (i >= srcs.length) { rej(new Error("Ruffle не найден: положи распакованный эмулятор в папку ruffle/ рядом с index.html")); return; }
+        const s = document.createElement("script");
+        s.src = srcs[i++];
+        s.onload = () => {
+          try {
+            if (!window.RufflePlayer) throw new Error("скрипт загружен, но window.RufflePlayer нет");
+            res(window.RufflePlayer.newest());
+          } catch (e) { rej(e); }
+        };
+        s.onerror = () => next();
+        document.head.appendChild(s);
+      };
+      next();
+    });
+    return ruffleP;
+  }
+
+  async function discover() {
+    const out = new Map();
+    const add = (file, meta) => {
+      const f = String(file || "").trim();
+      if (!/\.swf$/i.test(f)) return;
+      const key = f.toLowerCase();
+      if (out.has(key)) { Object.assign(out.get(key), meta || {}); return; }
+      out.set(key, Object.assign({ file: f, title: pretty(f), desc: "", src: "games/" + encodeURI(f) }, meta || {}));
+    };
+    try {
+      const r = await fetch("games/manifest.json", { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        const arr = Array.isArray(j) ? j : (j && Array.isArray(j.games) ? j.games : []);
+        arr.forEach(g => { if (g && g.file) add(g.file, { title: g.title || pretty(g.file), desc: g.desc || "", width: int(g.width, 0), height: int(g.height, 0), src: g.src ? String(g.src) : "games/" + encodeURI(g.file) }); });
+      }
+    } catch (e) {}
+    try {
+      const r = await fetch("games/", { cache: "no-store" });
+      if (r.ok) {
+        const ct = (r.headers.get("content-type") || "").toLowerCase();
+        if (ct.indexOf("html") >= 0) {
+          const txt = await r.text();
+          const doc = new DOMParser().parseFromString(txt, "text/html");
+          doc.querySelectorAll("a[href]").forEach(a => {
+            const href = a.getAttribute("href") || "";
+            if (/\.swf$/i.test(href) && !/^[a-z]+:/i.test(href) && href.indexOf("/") < 0) add(decodeURIComponent(href.split("/").pop()));
+          });
+        }
+      }
+    } catch (e) {}
+    try {
+      if (window.SB) {
+        const l = await SB.storage.from("lug-games").list("", { limit: 100 });
+        (l.data || []).forEach(o => { if (/\.swf$/i.test(o.name)) add(o.name, { src: SB.storage.from("lug-games").getPublicUrl(o.name).publicUrl }); });
+      }
+    } catch (e) {}
+    return [...out.values()].sort((a, b) => a.title.localeCompare(b.title, "ru"));
+  }
 
   async function myRecord(game) {
     try {
@@ -35,7 +126,7 @@ const Games = (() => {
         const people = await profilesOf((data || []).map(r => r.user_id));
         rows = (data || []).map(r => ({ id: r.user_id, p: people[r.user_id], v: r.score, note: game === "slither" ? "жертв " + int(r.meta && r.meta.kills, 0) : game === "cookie" ? "раунд " + int(r.meta && r.meta.round, 1) : "принято " + int(r.meta && r.meta.done, 0) }));
       }
-      const unit = (CATALOG.find(c => c.k === game) || {}).unit || "";
+      const unit = (BUILT.find(b => b.score === game) || {}).unit || "";
       box.innerHTML = "";
       if (!rows.length) { box.append(h("div", { class: "empty", text: "Рекордов пока нет — будь первым." })); return; }
       const tbl = h("table", { class: "lb" }, [h("tr", {}, [h("th", { text: "#" }), h("th", { text: "Светляк" }), h("th", { text: "Примечание" }), h("th", { text: "Результат" })])]);
@@ -49,86 +140,181 @@ const Games = (() => {
     } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "empty", text: dbErr(e) })); }
   }
 
-  function stopAll() {
-    try { origTeardown(); } catch (e) {}
-    try { Bottle.teardown(); } catch (e) {}
-    try { Cookie.teardown(); } catch (e) {}
-    try { Slither.teardown(); } catch (e) {}
+  async function launchSwf(def) {
+    stopSwf();
+    swfWrap.append(h("div", { class: "empty", style: { color: "#cfd8e3" }, text: "Загружаю Ruffle и flash-игру…" }));
+    try {
+      const ruffle = await loadRuffle();
+      swfWrap.innerHTML = "";
+      const frame = h("div", { class: "swf-frame" });
+      swfWrap.append(frame);
+      const player = ruffle.createPlayer();
+      player.style.width = "100%";
+      player.style.height = "100%";
+      frame.append(player);
+      swfPlayer = player;
+      player.load({ url: def.src, backgroundColor: "#0b0b12", scale: "showAll", warnOnUnsupportedContent: false, logLevel: "error" });
+      bumpSwfPlay("swf:" + def.file.toLowerCase());
+    } catch (e) {
+      swfWrap.innerHTML = "";
+      swfWrap.append(h("div", { class: "empty", style: { color: "#ffb0b8", padding: "24px" }, text: String(e && e.message || e) }));
+    }
   }
 
-  function launch(k, room) {
+  function openGame(def, room) {
     stopAll();
-    if (!mount) return;
+    current = def;
+    currentRoom = def.kind === "html5" ? (room || Store.get("lug-room-" + def.id, "") || CFG.room) : "";
+    view = "play";
+    catBox.hidden = true;
+    playBox.hidden = false;
+    boardBox.hidden = def.kind !== "html5";
+    if (boardHead) boardHead.textContent = "Таблица рекордов · " + def.title;
+    headTitle.textContent = def.title;
+    headBadge.textContent = def.kind === "html5" ? "HTML5 · онлайн" : "FLASH · ruffle";
+    headBadge.className = "gm-kind2 " + def.kind;
+    roomInput.hidden = def.kind !== "html5";
+    roomInput.value = currentRoom;
+    restartBtn.hidden = def.kind !== "html5";
+    fsBtn.hidden = def.kind !== "swf";
+    reloadBtn.hidden = def.kind !== "swf";
     mount.innerHTML = "";
-    if (k === "meadow") MG.start(room);
-    else if (k === "bottle") Bottle.start(mount, room);
-    else if (k === "cookie") Cookie.start(mount, room);
-    else Slither.start(mount, room);
-    Icons.sweep(mount);
-    setTimeout(() => { try { mount.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 80);
+    swfWrap = h("div", { class: "swf-stage" });
+    if (def.kind === "html5") {
+      mount.id = "mg-mount";
+      mount.append(swfWrap);
+      swfWrap.style.border = "none";
+      swfWrap.style.background = "transparent";
+      swfWrap.style.minHeight = "0";
+      LAUNCH[def.id](swfWrap, currentRoom);
+      board(boardBox, def.score);
+    } else {
+      mount.append(swfWrap);
+      launchSwf(def);
+    }
+    Icons.sweep(playBox);
+    setTimeout(() => { try { playBox.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 60);
   }
 
-  async function page(room) {
+  function backToCatalog() {
+    stopAll();
+    view = "catalog";
+    current = null;
+    playBox.hidden = true;
+    catBox.hidden = false;
+    paintCatalog();
+  }
+
+  function cardNode(def) {
+    const isSwf = def.kind === "swf";
+    const plays = isSwf ? int(swfPlays()["swf:" + def.file.toLowerCase()], 0) : null;
+    const card = h("div", { class: "gm-card", style: { "--tint": def.tint || "#4a76a8" } }, [
+      h("span", { class: "gm-kind" + (isSwf ? " flash" : ""), text: isSwf ? "FLASH" : "HTML5" }),
+      h("div", { class: "art" }, [isSwf ? h("span", { class: "gm-flashart", text: "SWF" }) : Icons.el(def.icon, "big")]),
+      h("h4", { text: def.title }),
+      h("p", { text: def.desc || (isSwf ? "Flash-игра из папки games/, идёт через эмулятор Ruffle прямо в браузере." : "") }),
+      h("div", { class: "meta" }, [
+        h("span", { text: isSwf ? "запусков: " + plays : "" }),
+        isSwf ? h("span", { class: "mono", text: def.file }) : null
+      ]),
+      h("button", { class: "btn pri", type: "button", onclick: () => openGame(def) }, [Icons.el("play"), " Играть"])
+    ]);
+    return card;
+  }
+
+  function paintCatalog() {
+    const grid = el("gmGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    const all = [...BUILT.map(b => ({ ...b })), ...swfList.map(s => ({ ...s, kind: "swf", icon: "bolt", tint: "#a8323a" }))];
+    if (!all.length) { grid.append(h("div", { class: "empty", text: "Игр пока нет" })); return; }
+    all.forEach(def => grid.append(cardNode(def)));
+    const cnt = el("gmCount");
+    if (cnt) cnt.textContent = all.length + " шт · flash: " + swfList.length;
+  }
+
+  async function rescan(silent) {
+    const list = await discover();
+    const sig = list.map(x => x.file + "|" + x.src).join(",");
+    swfList = list;
+    if (sig !== lastScanSig) {
+      lastScanSig = sig;
+      if (view === "catalog") paintCatalog();
+      if (!silent && list.length) toast("Flash-игр в каталоге: " + list.length, "ok");
+    }
+    return list;
+  }
+
+  function exportManifest() {
+    const payload = { games: swfList.map(g => ({ file: g.file, title: g.title, desc: g.desc || "", width: g.width || 0, height: g.height || 0 })) };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "manifest.json";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+    toast("manifest.json скачан — положи его в games/ и закоммить", "ok");
+  }
+
+  function howto() {
+    modal("Как добавить flash-игру", h("div", { class: "gc-form" }, [
+      h("p", { style: { lineHeight: "1.65", fontSize: "12px" }, text: "1. Распакуй Ruffle в папку ruffle/ рядом с index.html (там должен лежать ruffle.js и wasm-файлы)." }),
+      h("p", { style: { lineHeight: "1.65", fontSize: "12px" }, text: "2. Брось файл игры в games/ — например games/рандом_игра.swf." }),
+      h("p", { style: { lineHeight: "1.65", fontSize: "12px" }, text: "3. Локально (python -m http.server и любые серверы с автоиндексом) игра появится сама: раздел сканирует список каталога при каждом открытии и каждые 45 секунд." }),
+      h("p", { style: { lineHeight: "1.65", fontSize: "12px" }, text: "4. На GitHub Pages листинга каталога нет, поэтому нажми «экспорт manifest.json», положи файл в games/ и закоммить: дальше новые игры добавляются одной строкой в манифест или загрузкой в бакет lug-games." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6" }, text: "Формат строки манифеста: { \"file\": \"имя.swf\", \"title\": \"Название\", \"desc\": \"Описание\", \"width\": 800, \"height\": 600 }. Поля кроме file необязательны." })
+    ]));
+  }
+
+  async function page(roomParam) {
     const main = el("main");
     main.innerHTML = "";
-    if (room) { const hit = CATALOG.find(c => room.indexOf(c.k) === 0); if (hit) current = hit.k; }
-    const tabs = h("div", { class: "tabs" });
-    const hero = h("div", { class: "bx-body" });
-    lbBody = h("div", { class: "bx-body" });
-    mount = h("div", { id: "mg-mount" });
-    const paint = async () => {
-      const c = CATALOG.find(x => x.k === current);
-      tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === current));
-      hero.innerHTML = "";
-      const roomInput = h("input", { value: room || c.room, maxlength: "24" });
-      const recBox = h("div", { class: "gm-rec", text: "твой рекорд: считаем…" });
-      hero.append(h("div", { class: "gm-hero", style: { "--tint": c.tint } }, [
-        h("div", { class: "gm-art", style: { "--c": c.tint } }, [Icons.el(c.ic, "big")]),
-        h("div", { style: { minWidth: "0", flex: "1" } }, [
-          h("h3", { text: c.name }),
-          h("p", { text: c.desc }),
-          h("ul", { class: "gm-rules" }, c.rules.map(r => h("li", { text: r }))),
-          h("div", { class: "row" }, [
-            h("button", { class: "btn pri", type: "button", onclick: () => launch(c.k, roomInput.value.trim().replace(/[^\wа-яА-Я-]/g, "").slice(0, 24) || c.room) }, [Icons.el("play"), " Играть"]),
-            h("button", { class: "btn", type: "button", onclick: inviteFriend }, [Icons.el("friends"), " Позвать друга"]),
-            h("button", { class: "btn", type: "button", onclick: () => { const v = "луг-" + Math.random().toString(36).slice(2, 6); roomInput.value = v; launch(c.k, v); } }, [Icons.el("plus"), " Своя комната"])
-          ]),
-          h("div", { class: "gm-room" }, [h("span", { class: "small muted", text: "Комната:" }), roomInput, h("span", { class: "small muted", text: "одинаковая комната = одна игра" })]),
-          recBox
-        ])
-      ]));
-      board(lbBody, c.k);
-      const rec = await myRecord(c.k);
-      recBox.textContent = rec ? "твой рекорд: " + c.unit + rec.v + " · " + rec.note : "твой рекорд: пока пусто, самое время начать";
-      Icons.sweep(hero);
-    };
-    CATALOG.forEach(c => {
-      const b = h("button", { type: "button", class: c.k === current ? "on" : "", "data-k": c.k }, [Icons.el(c.ic), " " + c.name]);
-      b.addEventListener("click", () => { stopAll(); current = c.k; room = ""; if (mount) mount.innerHTML = ""; paint(); });
-      tabs.append(b);
-    });
-    main.append(
-      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Игры луга", h("span", { class: "r" }, [h("span", { class: "small muted", text: "четыре штуки, все живые" })])]), tabs, hero]),
-      mount,
-      h("section", { class: "box" }, [h("div", { class: "bx-head" }, ["Таблица рекордов", h("span", { class: "r" }, [h("button", { class: "link-btn", type: "button", text: "обновить", onclick: () => board(lbBody, current) })])]), lbBody])
-    );
-    await paint();
-    if (room) launch(current, room);
+    view = "catalog";
+    current = null;
+    catBox = h("section", { class: "box" }, [
+      h("div", { class: "bx-head" }, ["Игры луга", h("span", { class: "r" }, [h("span", { class: "small muted", id: "gmCount", text: "…" }), h("button", { class: "link-btn", type: "button", text: "обновить каталог", onclick: () => rescan(true).then(() => toast("Каталог обновлён", "ok")) }), h("button", { class: "link-btn", type: "button", text: "экспорт manifest.json", onclick: exportManifest }), h("button", { class: "link-btn", type: "button", text: "как добавить игру", onclick: howto })])]),
+      h("div", { class: "bx-body" }, [h("div", { class: "gm-grid", id: "gmGrid" })])
+    ]);
+    headTitle = h("span", { class: "gm-ph-title", text: "" });
+    headBadge = h("span", { class: "gm-kind2 html5", text: "" });
+    roomInput = h("input", { maxlength: "24", style: { width: "130px" }, title: "Комната для онлайн-игры" });
+    restartBtn = h("button", { class: "btn sm", type: "button", text: "перезапустить", onclick: () => { if (current) { Store.set("lug-room-" + current.id, roomInput.value.trim() || CFG.room); openGame(current, roomInput.value.trim()); } } });
+    fsBtn = h("button", { class: "btn sm", type: "button", text: "во весь экран", onclick: () => { const w = swfWrap && swfWrap.firstElementChild ? swfWrap : null; try { (w || document.body).requestFullscreen(); } catch (e) {} } });
+    reloadBtn = h("button", { class: "btn sm", type: "button", text: "перезагрузить", onclick: () => { if (current && current.kind === "swf") launchSwf(current); } });
+    mount = h("div", {});
+    boardHead = h("span", { text: "Таблица рекордов" });
+    boardBox = h("div", { class: "bx-body" });
+    playBox = h("section", { class: "box" }, [
+      h("div", { class: "bx-head swf-bar" }, [
+        h("button", { class: "btn sm", type: "button", onclick: backToCatalog }, [Icons.el("prev"), " каталог"]),
+        headTitle, headBadge,
+        h("span", { class: "r" }, [roomInput, restartBtn, fsBtn, reloadBtn])
+      ]),
+      h("div", { class: "bx-body", style: { padding: "0" } }, [mount])
+    ]);
+    playBox.hidden = true;
+    main.append(catBox, playBox, h("section", { class: "box", id: "gmBoardBox" }, [h("div", { class: "bx-head" }, [boardHead]), boardBox]));
+    boardBox.parentElement.hidden = true;
+    await rescan(true);
+    paintCatalog();
+    if (roomParam) openGame(BUILT[0], roomParam);
+    clearInterval(scanTimer);
+    scanTimer = setInterval(() => { if (view === "catalog" && !document.hidden) rescan(true); }, 45000);
+    pageOff.push(() => clearInterval(scanTimer));
+    const onVis = () => { if (view === "catalog" && !document.hidden) rescan(true); };
+    document.addEventListener("visibilitychange", onVis);
+    pageOff.push(() => document.removeEventListener("visibilitychange", onVis));
+    pageOff.push(Bus.on("route", p => { if (!String(p || "").startsWith("/games")) { clearInterval(scanTimer); } }));
   }
 
-  async function inviteFriend() {
-    try {
-      const rows = (await api.friendRows()).filter(r => r.status === "accepted");
-      if (!rows.length) { toast("Сначала добавь друзей", "warn"); App.go("#/friends"); return; }
-      modal("Кого позвать?", h("div", {}, rows.map(r => h("div", { class: "fr-row" }, [
-        h("img", { class: "ava", src: avatar(r.other, 50), alt: "" }),
-        h("div", { class: "fb" }, [h("a", { href: "#/user/" + r.other.id, style: { fontWeight: "bold" }, text: fullName(r.other) }), h("div", { class: "small muted", text: ONLINE.has(r.other.id) ? "в сети" : "не в сети" })]),
-        h("div", { class: "fa" }, [h("button", { class: "btn pri sm", type: "button", text: "Позвать", onclick: () => { const m = el("modal"); if (m) m.hidden = true; Chat.invite(r.other.id); } })])
-      ]))));
-    } catch (e) { fail(e); }
+  function leavePage() {
+    pageOff.forEach(f => { try { f(); } catch (e) {} });
+    pageOff = [];
+    clearInterval(scanTimer);
   }
 
   MG.page = page;
-  MG.teardown = stopAll;
-  return { page, teardown: stopAll, launch };
+  MG.teardown = () => { stopAll(); leavePage(); };
+  return { page, teardown: MG.teardown, openGame, rescan, BUILT };
 })();

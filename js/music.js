@@ -23,6 +23,14 @@ const Music = (() => {
   const unlock = () => { if (Core.ensure() && Core.ctx && Core.ctx.state === "suspended") { try { Core.ctx.resume(); } catch (e) {} } };
   const toastGuard = {};
   const toastOnce = (key, text, kind) => { const n = Date.now(); if (toastGuard[key] && n - toastGuard[key] < 5000) return; toastGuard[key] = n; toast(text, kind); };
+  const storageMsg = e => {
+    const m = String(e && e.message || e || "");
+    if (/duplicate|exists|already/i.test(m)) return "файл с таким именем уже есть — нажми ещё раз";
+    if (/bucket.*not.?found|not found.*bucket/i.test(m)) return "бакет lug-tracks не найден — выполни supabase/storage.sql";
+    if (/policy|permission|row-level|security/i.test(m)) return "хранилище не пустило (политики) — выполни supabase/storage.sql";
+    if (/size|large|limit/i.test(m)) return "файл больше лимита бакета (20 МБ)";
+    return m || "неизвестная ошибка хранилища";
+  };
 
   const AudioBus = {
     ctxs: new Set(), muted: Store.get("lug-mute", "0") === "1", timer: null,
@@ -283,7 +291,7 @@ const Music = (() => {
       if (!t) return;
       unlock();
       if (isBroken(t)) {
-        toastOnce("broken", "У записи «" + t.title + "» потеряна ссылка на файл. Открой её карточку и нажми «починить файл».", "warn");
+        toastOnce("broken", "У записи «" + t.title + "» потеряна ссылка на файл. Нажми «починить файл» в её строке.", "warn");
         return;
       }
       if (queue) this.setQueue(queue, t.id);
@@ -306,7 +314,7 @@ const Music = (() => {
       } else {
         this.voice = Gen;
         Gen.load(t.recipe);
-        if (!Gen.recipe) { toastOnce("genbad", "У записи «" + t.title + "» пустая партитура — она неиграбельна, удали или пересоздай её.", "warn"); this.voice = null; this.paint(); return; }
+        if (!Gen.recipe) { toastOnce("genbad", "У записи «" + t.title + "» пустая партитура — она неиграбельна.", "warn"); this.voice = null; this.paint(); return; }
         ok = await Gen.play();
       }
       Store.set("lug-last", String(t.id));
@@ -486,24 +494,10 @@ const Music = (() => {
     }
   }
 
-  function uploadFile(path, f, onProg) {
-    return new Promise(async (res, rej) => {
-      try {
-        const { data } = await SB.auth.getSession();
-        const tok = data && data.session && data.session.access_token;
-        if (!tok) throw new Error("нет сессии");
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", CFG.url + "/storage/v1/object/" + BUCKET + "/" + path);
-        xhr.setRequestHeader("Authorization", "Bearer " + tok);
-        xhr.setRequestHeader("apikey", CFG.key);
-        xhr.setRequestHeader("x-upsert", "false");
-        xhr.setRequestHeader("content-type", f.type || "audio/mpeg");
-        xhr.upload.onprogress = e => { if (e.lengthComputable && onProg) onProg(e.loaded / e.total); };
-        xhr.onload = () => xhr.status < 400 ? res(true) : rej(new Error("хранилище ответило HTTP " + xhr.status + ". Проверь, что выполнен supabase/storage.sql"));
-        xhr.onerror = () => rej(new Error("сеть оборвалась на загрузке"));
-        xhr.send(f);
-      } catch (e) { rej(e); }
-    });
+  async function putFile(file, path) {
+    const { data, error } = await SB.storage.from(BUCKET).upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type || "audio/mpeg" });
+    if (error) throw new Error(storageMsg(error));
+    return SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
   }
 
   function probeDur(f) {
@@ -517,11 +511,21 @@ const Music = (() => {
     });
   }
 
+  async function columnOk() {
+    const { error } = await SB.from("tracks").select("src").limit(1);
+    return !error;
+  }
+
+  function logBox() {
+    const box = h("div", { class: "up-log" });
+    return { box, say: text => { box.append(h("div", { class: "up-line", text: "· " + text })); box.scrollTop = box.scrollHeight; } };
+  }
+
   function repairModal(t, after) {
     const file = h("input", { type: "file", accept: "audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,audio/mp4,audio/*", style: { display: "none" } });
     const pick = h("button", { class: "btn", type: "button" }, [Icons.el("upload"), " Выбрать файл"]);
     const info = h("span", { class: "small muted", text: "файл не выбран" });
-    const progT = h("span", { class: "small muted", text: "" });
+    const log = logBox();
     const go = h("button", { class: "btn pri", type: "button", text: "Залить и починить" });
     let chosen = null;
     pick.addEventListener("click", () => file.click());
@@ -532,31 +536,41 @@ const Music = (() => {
       if (f.size > MAX_MB * 1048576) { toast("Больше " + MAX_MB + " МБ нельзя", "err"); file.value = ""; info.textContent = "файл не выбран"; return; }
       chosen = f;
       info.textContent = f.name + " · " + sizeOf(f.size);
+      log.say("файл выбран: " + f.name);
     });
     go.addEventListener("click", async () => {
       if (!chosen) { toast("Выбери файл", "warn"); return; }
-      go.disabled = true;
-      progT.textContent = "загружаем…";
+      go.disabled = true; pick.disabled = true;
       try {
+        if (!(await columnOk())) throw new Error("в таблице tracks нет колонки src — выполни supabase/storage.sql в SQL Editor");
+        log.say("колонка src на месте");
         const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
         const path = ME.id + "/" + Date.now() + "-repair" + ext;
-        await uploadFile(path, chosen, f => { progT.textContent = "загружаем… " + Math.round(f * 100) + "%"; });
-        const url = SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
+        const url = await putFile(chosen, path);
+        log.say("файл в хранилище: " + path);
         const dur = (await probeDur(chosen)) || t.duration || 0;
         const { error } = await SB.from("tracks").update({ src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur }).eq("id", t.id);
-        if (error) throw error;
-        Object.assign(t, { src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
-        toast("Починено, включаем", "ok");
+        if (error) throw new Error(dbErr(error));
+        log.say("строка обновлена");
+        const { data: chk } = await SB.from("tracks").select("src").eq("id", t.id).maybeSingle();
+        if (!chk || !chk.src) throw new Error("база не отдала src после записи — выполни supabase/storage.sql и повтори");
+        log.say("проверка: src = " + String(chk.src).slice(0, 48) + "…");
+        Object.assign(t, { src: chk.src, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
+        log.say("готово, включаем");
         close();
         after && after();
         Player.playTrack(t, rows.length ? visible() : [t]);
-      } catch (e) { fail(e, "Не починилось"); go.disabled = false; progT.textContent = ""; }
+      } catch (e) {
+        log.say("ОШИБКА: " + (e && e.message || e));
+        toastOnce("repair", String(e && e.message || e), "err");
+        go.disabled = false; pick.disabled = false;
+      }
     });
     const close = modal("Починить запись «" + t.title + "»", h("div", {}, [
-      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "В строке нет ссылки на файл: выбери тот же mp3 ещё раз, он уйдёт в хранилище и пропишется в запись. Название и статистика сохранятся." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "В строке нет ссылки на файл. Выбери тот же mp3 ещё раз: он уйдёт в хранилище, ссылка пропишется в запись, и трек сразу заиграет. Каждый шаг виден в логе ниже." }),
       h("div", { class: "row" }, [pick, info, file]),
-      progT
-    ]), c => [h("button", { class: "btn", type: "button", text: "Отмена", onclick: c }), go]);
+      log.box
+    ]), c => [h("button", { class: "btn", type: "button", text: "Закрыть", onclick: c }), go]);
     setTimeout(() => pick.click(), 60);
   }
 
@@ -566,8 +580,7 @@ const Music = (() => {
     const fname = h("span", { class: "small muted", text: "файл не выбран" });
     const title = h("input", { maxlength: "60", placeholder: "Название" });
     const artist = h("input", { maxlength: "40", value: fullName(ME) });
-    const prog = h("div", { class: "up-bar" }, [h("i")]);
-    const progT = h("span", { class: "small muted", text: "" });
+    const log = logBox();
     const go = h("button", { class: "btn pri", type: "button", text: "Загрузить для всех" });
     let chosen = null, durSec = 0;
     pick.addEventListener("click", () => file.click());
@@ -580,50 +593,50 @@ const Music = (() => {
       chosen = f;
       fname.textContent = f.name + " · " + sizeOf(f.size);
       if (!title.value) title.value = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60);
-      probeDur(f).then(d => { durSec = d; progT.textContent = d ? "длительность " + mmss(d) : ""; });
+      probeDur(f).then(d => { durSec = d; log.say("файл: " + f.name + ", длительность " + mmss(d)); });
     });
     go.addEventListener("click", async () => {
       if (!chosen) { toast("Сначала выбери файл", "warn"); return; }
       const t = title.value.trim();
       if (t.length < 2) { toast("Нужно название", "warn"); title.focus(); return; }
       go.disabled = true; pick.disabled = true;
-      progT.textContent = "готовим…";
       try {
+        if (!(await columnOk())) throw new Error("в таблице tracks нет колонок src/file_kind — выполни supabase/storage.sql в SQL Editor");
+        log.say("структура таблицы в порядке");
         if (!durSec) durSec = await probeDur(chosen);
         const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
         const slug = t.toLowerCase().replace(/[^a-zа-я0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "track";
         const path = ME.id + "/" + Date.now() + "-" + slug + ext;
-        progT.textContent = "загружаем…";
-        await uploadFile(path, chosen, f => { prog.firstElementChild.style.width = Math.round(f * 100) + "%"; progT.textContent = "загружаем… " + Math.round(f * 100) + "%"; });
-        prog.firstElementChild.style.width = "100%";
-        progT.textContent = "регистрируем…";
-        const url = SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
+        const url = await putFile(chosen, path);
+        log.say("файл в хранилище: " + path);
         const { data, error } = await SB.from("tracks").insert({ owner: ME.id, title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), recipe: {}, duration: durSec, src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg" }).select().single();
-        if (error) throw error;
-        if (!data.src) {
+        if (error) throw new Error(dbErr(error));
+        log.say("строка создана");
+        let src = data.src;
+        if (!src) {
           const { error: e2 } = await SB.from("tracks").update({ src: url, file_kind: "file" }).eq("id", data.id);
-          if (!e2) data.src = url;
+          if (!e2) src = url;
+          log.say("src дописан отдельным update");
         }
-        const row = { ...data, likes: 0, liked: false, owner_p: ME };
+        const row = { ...data, src: src || url, likes: 0, liked: false, owner_p: ME };
         rows = rows.filter(x => x.id !== data.id);
         rows.unshift(row);
-        toast("Готово, включаем твой трек", "ok");
+        log.say("готово, включаем");
         close();
         refresh();
         Player.playTrack(row, visible());
       } catch (e) {
-        fail(e, "Загрузка не удалась");
-        progT.textContent = "ошибка — попробуй ещё раз";
-        prog.firstElementChild.style.width = "0%";
+        log.say("ОШИБКА: " + (e && e.message || e));
+        toastOnce("upload", String(e && e.message || e), "err");
         go.disabled = false; pick.disabled = false;
       }
     });
     const close = modal("Загрузить mp3 для всех", h("div", { class: "gc-form" }, [
-      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Файл уйдёт в публичное хранилище Supabase и будет слышен каждому в этой сети. До " + MAX_MB + " МБ. Удалишь запись — файл уйдёт вместе с ней." }),
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "Файл уйдёт в публичное хранилище Supabase и будет слышен каждому в этой сети. До " + MAX_MB + " МБ. Все шаги дублируются в лог — если что-то встанет, будет видно где." }),
       h("div", { class: "row" }, [pick, fname, file]),
       h("label", { class: "fld", style: { marginTop: "10px" } }, [h("span", { text: "Название" }), title]),
       h("label", { class: "fld" }, [h("span", { text: "Исполнитель" }), artist]),
-      prog, progT
+      log.box
     ]), c => [h("button", { class: "btn", type: "button", text: "Отмена", onclick: c }), go]);
     setTimeout(() => pick.click(), 60);
   }
@@ -740,6 +753,7 @@ const Music = (() => {
   function drawer(t, refresh) {
     const f = isFile(t);
     const br = isBroken(t);
+    let modalClose = () => {};
     const body = h("div", { class: "dr" }, [
       h("div", { class: "dr-head" }, [
         h("div", { class: "dr-art", style: { "--c": f ? "#c2417f" : br ? "#ff5470" : "#ffb703" } }, [h("i")]),
@@ -754,9 +768,8 @@ const Music = (() => {
         h("tr", {}, [h("td", { text: "Отметок:" }), h("td", { text: String(t.likes) })]),
         h("tr", {}, [h("td", { text: "Загрузил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
-      f ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть сам файл в новой вкладке" }), h("span", { class: "muted", text: " — если там звук есть, а в плеере нет, пиши ошибку из консоли" })]) : null,
-      br ? h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)", lineHeight: "1.6" }, text: "Запись создана без ссылки на файл (например, вставкой вручную или загрузкой до появления колонки src). Кнопка ниже дозальёт файл и пропишет ссылку, статистика сохранится." }) : null,
-      h("p", { class: "small muted", style: { marginTop: "10px", lineHeight: "1.6" }, text: f ? "Файл лежит в публичном бакете lug-tracks и играется обычным аудиоэлементом — без декодеров и CORS-фокусов." : br ? "" : "Запись не файл, а партитура: браузер собирает её вживую из зерна " + (t.recipe.seed || 0) + ", поэтому она звучит одинаково у всех и весит меньше килобайта." }),
+      f ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть сам файл в новой вкладке" })]) : null,
+      br ? h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)", lineHeight: "1.6" }, text: "Запись создана без ссылки на файл. Кнопка ниже дозальёт файл и пропишет ссылку, статистика сохранится." }) : null,
       h("div", { class: "row", style: { marginTop: "12px" } }, [
         br ? h("button", { class: "btn pri", type: "button", onclick: () => { modalClose(); repairModal(t, refresh); } }, [Icons.el("upload"), " Починить файл"]) : h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]),
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
@@ -764,7 +777,7 @@ const Music = (() => {
         t.owner === ME.id ? h("button", { class: "btn dgr", type: "button", text: "Удалить", onclick: () => { modalClose(); removeTrack(t, refresh); } }) : null
       ])
     ]);
-    const modalClose = modal("Аудиозапись", body);
+    modalClose = modal("Аудиозапись", body);
   }
 
   function visible() {
@@ -782,6 +795,17 @@ const Music = (() => {
     return l;
   }
 
+  async function diag() {
+    const out = [];
+    const col = await columnOk();
+    out.push({ ok: col, text: col ? "колонка tracks.src на месте" : "НЕТ колонки tracks.src → выполни supabase/storage.sql" });
+    let bok = true, bmsg = "";
+    try { const b = await SB.storage.from(BUCKET).list("", { limit: 1 }); if (b.error) { bok = false; bmsg = storageMsg(b.error); } }
+    catch (e) { bok = false; bmsg = String(e && e.message || e); }
+    out.push({ ok: bok, text: bok ? "бакет lug-tracks доступен" : "бакет lug-tracks недоступен: " + bmsg + " → выполни supabase/storage.sql" });
+    return out;
+  }
+
   async function page() {
     const main = el("main");
     main.innerHTML = "";
@@ -792,28 +816,38 @@ const Music = (() => {
     const addGen = h("button", { class: "btn", type: "button" }, [Icons.el("plus"), " Своя партитура"]);
     const addFile = h("button", { class: "btn pri", type: "button" }, [Icons.el("upload"), " Загрузить mp3"]);
     const reloadBtn = h("button", { class: "btn sm", type: "button", text: "обновить список" });
+    const diagBox = h("div", { class: "mu-diag" });
     const tabs = h("div", { class: "tabs" });
     const undo = h("div", { class: "mu-undo" });
     const list = h("div", { class: "bx-body mu-list" });
     main.append(h("section", { class: "box" }, [
       h("div", { class: "bx-head" }, ["Мои аудиозаписи", h("span", { class: "r" }, [h("span", { class: "small muted", text: "файлы и живые партитуры" })])]),
       tabs,
-      h("div", { class: "bx-body" }, [bigCv, h("div", { class: "row", style: { marginTop: "10px" } }, [search, sort, addGen, addFile, reloadBtn]), undo]),
+      h("div", { class: "bx-body" }, [bigCv, diagBox, h("div", { class: "row", style: { marginTop: "10px" } }, [search, sort, addGen, addFile, reloadBtn]), undo]),
       list
     ]));
+    const paintDiag = async () => {
+      diagBox.innerHTML = "";
+      let res = [];
+      try { res = await diag(); } catch (e) { return; }
+      const bad = res.filter(r => !r.ok);
+      if (!bad.length) { diagBox.hidden = true; return; }
+      diagBox.hidden = false;
+      res.forEach(r => diagBox.append(h("div", { class: "mu-diag-line " + (r.ok ? "ok" : "bad") }, [h("i", { text: r.ok ? "✓" : "✕" }), h("span", { text: r.text })])));
+    };
     const refresh = () => paint();
     const paint = () => {
       const vis = visible();
       const broken = rows.filter(isBroken).length;
       list.innerHTML = "";
-      if (broken) list.append(h("div", { class: "mu-warn" }, [Icons.el("help"), h("span", { text: "Записей без файла: " + broken + " — у них пропала ссылка на mp3. Нажми «починить файл» в строке или удали их." })]));
+      if (broken) list.append(h("div", { class: "mu-warn" }, [Icons.el("help"), h("span", { text: "Записей без файла: " + broken + " — у них пропала ссылка на mp3. Нажми «починить файл» в строке: окно покажет лог каждого шага и скажет, если чего-то не хватает в базе." })]));
       if (!vis.length) list.append(h("div", { class: "empty", text: rows.length ? "Ничего не нашлось — сбрось поиск или вкладку." : "Фонотека пуста. Загрузи mp3 или собери партитуру." }));
       vis.forEach((t, i) => {
         const active = Player.current && Player.current.id === t.id;
         const playing = active && Player.isPlaying();
         const f = isFile(t);
         const br = isBroken(t);
-        const playBtn = h("button", { class: "mu-play" + (playing ? " on" : "") + (br ? " bad" : ""), type: "button", title: br ? "Файл потерян" : "Слушать" }, [Icons.el(br ? "help" : playing ? "pause" : "play")]);
+        const playBtn = h("button", { class: "mu-play" + (playing ? " on" : "") + (br ? " bad" : ""), type: "button", title: br ? "Файл потерян — починить" : "Слушать" }, [Icons.el(br ? "help" : playing ? "pause" : "play")]);
         playBtn.addEventListener("click", () => { unlock(); if (br) { repairModal(t, paint); return; } if (playing) { Player.pauseAll(); Store.set("lug-playing", "0"); } else Player.playTrack(t, vis); paint(); });
         const like = h("button", { class: "mu-like" + (t.liked ? " on" : ""), type: "button" }, [Icons.el("like"), " " + t.likes]);
         like.addEventListener("click", () => toggleLike(t, paint));
@@ -825,7 +859,7 @@ const Music = (() => {
           h("span", { class: "mu-n mono", text: String(i + 1) }),
           h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") })]),
           h("span", { class: "mu-tag " + badgeCls(t), text: labelOf(t) }),
-          h("span", { class: "mu-dur mono", text: mmss(f ? t.duration : br ? t.duration : durOf(t.recipe)) }),
+          h("span", { class: "mu-dur mono", text: mmss(f || br ? t.duration : durOf(t.recipe)) }),
           h("span", { class: "mu-plays mono", title: "прослушиваний", text: t.plays }),
           like,
           t.owner === ME.id && br ? h("button", { class: "btn sm", type: "button", title: "Починить файл", onclick: () => repairModal(t, paint) }, [Icons.el("upload"), " починить"]) : null,
@@ -860,7 +894,7 @@ const Music = (() => {
         h("button", { class: "link-btn", type: "button", text: "забыть", onclick: () => { undoBin = null; paintUndo(); } }));
     };
     [["all", "Все"], ["files", "Загруженные"], ["pop", "Популярные"], ["mine", "Мои"], ["liked", "Избранные"], ["system", "Фонотека луга"]].forEach(([k, label]) => {
-      const b = h("button", { type: "button", class: k === view.filter ? "on" : "", text: label, onclick: () => { view.filter = k; if (k === "pop") view.sort = "pop"; sort.value = view.sort; Store.setJson("lug-music-view", view); tabs.querySelectorAll("button"). forEach(x => x.classList.remove("on")); b.classList.add("on"); paint(); } });
+      const b = h("button", { type: "button", class: k === view.filter ? "on" : "", text: label, onclick: () => { view.filter = k; if (k === "pop") view.sort = "pop"; sort.value = view.sort; Store.setJson("lug-music-view", view); tabs.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); paint(); } });
       tabs.append(b);
     });
     let timer = 0;
@@ -868,10 +902,11 @@ const Music = (() => {
     sort.addEventListener("change", () => { view.sort = sort.value; if (view.sort === "custom" && !order().length) setOrder(rows.map(t => t.id)); Store.setJson("lug-music-view", view); paint(); });
     addGen.addEventListener("click", () => editor(null, paint));
     addFile.addEventListener("click", () => uploadModal(paint));
-    reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
+    reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); paintDiag(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
     try { rows = await fetchRows(); } catch (e) { list.innerHTML = ""; list.append(h("div", { class: "empty", text: dbErr(e) })); return; }
     Player.setQueue(visible().filter(t => !isBroken(t)), Player.current ? Player.current.id : (visible()[0] || {}).id);
     paint();
+    paintDiag();
     paintBig(null, null);
     if (Player.isPlaying()) Player.startViz();
     pageOff.push(Bus.on("tracks", () => { if (list.isConnected) paint(); }));

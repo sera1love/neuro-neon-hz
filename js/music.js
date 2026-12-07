@@ -16,9 +16,13 @@ const Music = (() => {
   const mmss = s => { s = Math.max(0, Math.floor(num(s, 0))); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   const durOf = r => Math.round(clamp(int(r && r.bars, 16), 4, 48) * 4 * 60 / clamp(int(r && r.tempo, 90), 50, 180));
   const isFile = t => !!(t && String(t.src || "").indexOf("http") === 0);
-  const labelOf = t => isFile(t) ? "MP3" : (MOODS[t.recipe && t.recipe.mood] || MOODS.night).ru;
+  const isBroken = t => !!(t && t.file_kind === "file" && !isFile(t));
+  const labelOf = t => isBroken(t) ? "нет файла" : isFile(t) ? "MP3" : (MOODS[t.recipe && t.recipe.mood] || MOODS.night).ru;
+  const badgeCls = t => isBroken(t) ? "bad" : isFile(t) ? "file" : "gen";
   const sizeOf = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " МБ" : b >= 1024 ? Math.round(b / 1024) + " КБ" : b + " Б";
   const unlock = () => { if (Core.ensure() && Core.ctx && Core.ctx.state === "suspended") { try { Core.ctx.resume(); } catch (e) {} } };
+  const toastGuard = {};
+  const toastOnce = (key, text, kind) => { const n = Date.now(); if (toastGuard[key] && n - toastGuard[key] < 5000) return; toastGuard[key] = n; toast(text, kind); };
 
   const AudioBus = {
     ctxs: new Set(), muted: Store.get("lug-mute", "0") === "1", timer: null,
@@ -183,7 +187,7 @@ const Music = (() => {
       a.addEventListener("ended", () => { this.playing = false; Player.paint(); Player.onEnded(); });
       a.addEventListener("play", () => { this.playing = true; this.err = ""; Player.paint(); });
       a.addEventListener("pause", () => { this.playing = false; Player.paint(); });
-      a.addEventListener("error", () => { this.err = "элемент не смог открыть файл (проверь ссылку на файл в карточке записи)"; this.playing = false; Player.paint(); });
+      a.addEventListener("error", () => { this.err = "аудиоэлемент не смог открыть файл"; this.playing = false; Player.paint(); });
       a.muted = AudioBus.muted;
       a.volume = clamp(Player.vol, 0, 1);
       this.el = a;
@@ -278,6 +282,10 @@ const Music = (() => {
     async playTrack(t, queue) {
       if (!t) return;
       unlock();
+      if (isBroken(t)) {
+        toastOnce("broken", "У записи «" + t.title + "» потеряна ссылка на файл. Открой её карточку и нажми «починить файл».", "warn");
+        return;
+      }
       if (queue) this.setQueue(queue, t.id);
       else if (!this.queue.some(x => x.id === t.id)) { this.queue = [t]; this.index = 0; }
       else this.index = this.queue.findIndex(x => x.id === t.id);
@@ -289,16 +297,16 @@ const Music = (() => {
         this.voice = FileV;
         const loaded = await FileV.load(t.src);
         if (!loaded) {
-          toast("Файл не открылся: " + (FileV.err || "ссылка битая") + ". Открой ссылку на файл из карточки записи в новой вкладке — если там 404, перезалей трек.", "err");
+          toastOnce("fileload", "Файл не открылся: " + (FileV.err || "ссылка битая") + ". Открой ссылку на файл из карточки в новой вкладке — если там 404, перезалей трек.", "err");
           this.paint();
           return;
         }
         ok = await FileV.play();
-        if (!ok) toast("Браузер не дал звук: " + (FileV.err || ""), "warn");
+        if (!ok) toastOnce("fileplay", "Браузер не дал звук: " + (FileV.err || ""), "warn");
       } else {
         this.voice = Gen;
         Gen.load(t.recipe);
-        if (!Gen.recipe) { toast("У записи нет партитуры — это битая строка", "err"); this.voice = null; this.paint(); return; }
+        if (!Gen.recipe) { toastOnce("genbad", "У записи «" + t.title + "» пустая партитура — она неиграбельна, удали или пересоздай её.", "warn"); this.voice = null; this.paint(); return; }
         ok = await Gen.play();
       }
       Store.set("lug-last", String(t.id));
@@ -320,17 +328,22 @@ const Music = (() => {
       unlock();
       this.stopAllVoices();
       let ok = false;
-      if (isFile(this.current)) { this.voice = FileV; const l = await FileV.load(this.current.src); if (!l) { toast("Файл не открылся: " + (FileV.err || ""), "err"); return; } ok = await FileV.play(); }
-      else { this.voice = Gen; Gen.load(this.current.recipe); ok = await Gen.play(); }
-      if (!ok) toast("Браузер не дал звук", "warn");
+      if (isFile(this.current)) { this.voice = FileV; const l = await FileV.load(this.current.src); if (!l) { toastOnce("fileload", "Файл не открылся: " + (FileV.err || ""), "err"); return; } ok = await FileV.play(); }
+      else { this.voice = Gen; Gen.load(this.current.recipe); if (!Gen.recipe) { toastOnce("genbad", "Партитура текущей записи пуста", "warn"); return; } ok = await Gen.play(); }
+      if (!ok) toastOnce("resume", "Браузер не дал звук", "warn");
       this.startViz(); this.paint();
     },
     step(dir) {
       if (!this.queue.length) return;
+      const playable = this.queue.filter(t => !isBroken(t));
+      if (!playable.length) return;
       let i;
-      if (this.shuffle && this.queue.length > 1) { do { i = Math.floor(Math.random() * this.queue.length); } while (i === this.index); }
-      else i = (this.index + dir + this.queue.length) % this.queue.length;
-      this.playTrack(this.queue[i]);
+      if (this.shuffle && playable.length > 1) { do { i = Math.floor(Math.random() * playable.length); } while (playable[i].id === (this.current || {}).id); }
+      else {
+        const curIdx = playable.findIndex(t => t.id === (this.current || {}).id);
+        i = (curIdx + dir + playable.length) % playable.length;
+      }
+      this.playTrack(playable[i]);
     },
     onLoop() { if (!this.repeat) setTimeout(() => { if (Player.voice === Gen && Gen.playing) this.step(1); }, 30); },
     onEnded() { if (this.repeat && this.voice === FileV) { FileV.seek(0); FileV.play(); } else this.step(1); },
@@ -383,7 +396,7 @@ const Music = (() => {
       d.artist.textContent = t ? t.artist + (isFile(t) && t.size ? " · " + sizeOf(t.size) : "") : "выбери запись в разделе «Аудиозаписи»";
       d.badge.textContent = t ? labelOf(t) : "";
       d.badge.hidden = !t;
-      d.badge.className = "pl-badge " + (t && isFile(t) ? "file" : "gen");
+      d.badge.className = "pl-badge " + (t ? badgeCls(t) : "gen");
       d.like.innerHTML = "";
       d.like.appendChild(Icons.el("like"));
       d.like.classList.toggle("liked", !!(t && this.liked.has(t.id)));
@@ -454,7 +467,7 @@ const Music = (() => {
     const likes = lk || [];
     const owners = await profilesOf(list.map(t => t.owner).filter(Boolean));
     Player.liked = new Set(likes.filter(l => l.user_id === ME.id).map(l => l.track_id));
-    return list.map(t => ({ ...t, recipe: t.recipe || {}, likes: likes.filter(l => l.track_id === t.id).length, liked: Player.liked.has(t.id), owner_p: t.owner ? owners[t.owner] : null }));
+    return list.map(t => ({ ...t, src: typeof t.src === "string" ? t.src : "", recipe: t.recipe || {}, likes: likes.filter(l => l.track_id === t.id).length, liked: Player.liked.has(t.id), owner_p: t.owner ? owners[t.owner] : null }));
   }
 
   async function toggleLike(t, after) {
@@ -493,6 +506,60 @@ const Music = (() => {
     });
   }
 
+  function probeDur(f) {
+    return new Promise(res => {
+      const p = new Audio();
+      p.preload = "metadata";
+      p.addEventListener("loadedmetadata", () => res(isFinite(p.duration) ? Math.round(p.duration) : 0), { once: true });
+      p.addEventListener("error", () => res(0), { once: true });
+      p.src = URL.createObjectURL(f);
+      setTimeout(() => res(0), 6000);
+    });
+  }
+
+  function repairModal(t, after) {
+    const file = h("input", { type: "file", accept: "audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,audio/mp4,audio/*", style: { display: "none" } });
+    const pick = h("button", { class: "btn", type: "button" }, [Icons.el("upload"), " Выбрать файл"]);
+    const info = h("span", { class: "small muted", text: "файл не выбран" });
+    const progT = h("span", { class: "small muted", text: "" });
+    const go = h("button", { class: "btn pri", type: "button", text: "Залить и починить" });
+    let chosen = null;
+    pick.addEventListener("click", () => file.click());
+    file.addEventListener("change", () => {
+      const f = file.files && file.files[0];
+      chosen = null;
+      if (!f) { info.textContent = "файл не выбран"; return; }
+      if (f.size > MAX_MB * 1048576) { toast("Больше " + MAX_MB + " МБ нельзя", "err"); file.value = ""; info.textContent = "файл не выбран"; return; }
+      chosen = f;
+      info.textContent = f.name + " · " + sizeOf(f.size);
+    });
+    go.addEventListener("click", async () => {
+      if (!chosen) { toast("Выбери файл", "warn"); return; }
+      go.disabled = true;
+      progT.textContent = "загружаем…";
+      try {
+        const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
+        const path = ME.id + "/" + Date.now() + "-repair" + ext;
+        await uploadFile(path, chosen, f => { progT.textContent = "загружаем… " + Math.round(f * 100) + "%"; });
+        const url = SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
+        const dur = (await probeDur(chosen)) || t.duration || 0;
+        const { error } = await SB.from("tracks").update({ src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur }).eq("id", t.id);
+        if (error) throw error;
+        Object.assign(t, { src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg", duration: dur });
+        toast("Починено, включаем", "ok");
+        close();
+        after && after();
+        Player.playTrack(t, rows.length ? visible() : [t]);
+      } catch (e) { fail(e, "Не починилось"); go.disabled = false; progT.textContent = ""; }
+    });
+    const close = modal("Починить запись «" + t.title + "»", h("div", {}, [
+      h("p", { class: "small muted", style: { lineHeight: "1.6", marginBottom: "10px" }, text: "В строке нет ссылки на файл: выбери тот же mp3 ещё раз, он уйдёт в хранилище и пропишется в запись. Название и статистика сохранятся." }),
+      h("div", { class: "row" }, [pick, info, file]),
+      progT
+    ]), c => [h("button", { class: "btn", type: "button", text: "Отмена", onclick: c }), go]);
+    setTimeout(() => pick.click(), 60);
+  }
+
   function uploadModal(refresh) {
     const file = h("input", { type: "file", accept: "audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,audio/mp4,audio/*", style: { display: "none" } });
     const pick = h("button", { class: "btn", type: "button" }, [Icons.el("upload"), " Выбрать файл"]);
@@ -513,10 +580,7 @@ const Music = (() => {
       chosen = f;
       fname.textContent = f.name + " · " + sizeOf(f.size);
       if (!title.value) title.value = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60);
-      const probe = new Audio();
-      probe.preload = "metadata";
-      probe.addEventListener("loadedmetadata", () => { durSec = isFinite(probe.duration) ? Math.round(probe.duration) : 0; progT.textContent = "длительность " + mmss(durSec); });
-      probe.src = URL.createObjectURL(f);
+      probeDur(f).then(d => { durSec = d; progT.textContent = d ? "длительность " + mmss(d) : ""; });
     });
     go.addEventListener("click", async () => {
       if (!chosen) { toast("Сначала выбери файл", "warn"); return; }
@@ -525,7 +589,7 @@ const Music = (() => {
       go.disabled = true; pick.disabled = true;
       progT.textContent = "готовим…";
       try {
-        if (!durSec) durSec = await new Promise(res2 => { const p = new Audio(); p.preload = "metadata"; p.addEventListener("loadedmetadata", () => res2(isFinite(p.duration) ? Math.round(p.duration) : 60), { once: true }); p.addEventListener("error", () => res2(60), { once: true }); p.src = URL.createObjectURL(chosen); setTimeout(() => res2(60), 6000); });
+        if (!durSec) durSec = await probeDur(chosen);
         const ext = (chosen.name.match(/\.[a-z0-9]+$/i) || [".mp3"])[0].toLowerCase();
         const slug = t.toLowerCase().replace(/[^a-zа-я0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "track";
         const path = ME.id + "/" + Date.now() + "-" + slug + ext;
@@ -536,6 +600,10 @@ const Music = (() => {
         const url = SB.storage.from(BUCKET).getPublicUrl(path).publicUrl;
         const { data, error } = await SB.from("tracks").insert({ owner: ME.id, title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), recipe: {}, duration: durSec, src: url, file_kind: "file", size: chosen.size, mime: chosen.type || "audio/mpeg" }).select().single();
         if (error) throw error;
+        if (!data.src) {
+          const { error: e2 } = await SB.from("tracks").update({ src: url, file_kind: "file" }).eq("id", data.id);
+          if (!e2) data.src = url;
+        }
         const row = { ...data, likes: 0, liked: false, owner_p: ME };
         rows = rows.filter(x => x.id !== data.id);
         rows.unshift(row);
@@ -572,7 +640,7 @@ const Music = (() => {
     const base = existing ? { ...existing.recipe } : { seed: Math.floor(Math.random() * 99999), mood: "night", tempo: 84, scale: "minor", bars: 16, drums: true, bass: true, arp: true, pad: true, lead: true };
     const title = h("input", { value: existing ? existing.title : "", maxlength: "60", placeholder: "Название записи" });
     const artist = h("input", { value: existing ? existing.artist : fullName(ME), maxlength: "40" });
-    const extra = isF ? [h("p", { class: "small muted", style: { lineHeight: "1.6" }, text: "Это загруженный файл (" + sizeOf(existing.size || 0) + ", " + mmss(existing.duration) + "). Меняются только название и исполнитель." })] : [];
+    const extra = isF ? [h("p", { class: "small muted", style: { lineHeight: "1.6" }, text: "Это загруженный файл (" + sizeOf(existing.size || 0) + ", " + mmss(existing.duration) + "). Меняются только название и исполнитель." })] : isBroken(existing) ? [h("p", { class: "small", style: { lineHeight: "1.6", color: "var(--danger)" }, text: "У записи потеряна ссылка на файл — закрой это окно и нажми «починить файл» в строке." })] : [];
     const mood = h("select", {}, Object.keys(MOODS).map(k => h("option", { value: k, text: MOODS[k].ru })));
     mood.value = base.mood;
     const scale = h("select", {}, Object.keys(SCALES).map(k => h("option", { value: k, text: SCALE_RU[k] })));
@@ -610,7 +678,7 @@ const Music = (() => {
     const preview = h("button", { class: "btn", type: "button" }, [Icons.el("play"), " Послушать"]);
     preview.addEventListener("click", audition);
     const save = h("button", { class: "btn pri", type: "button", text: existing ? "Сохранить" : "Добавить в фонотеку" });
-    const genFields = isF ? [] : [
+    const genFields = isF || isBroken(existing) ? [] : [
       h("label", { class: "fld" }, [h("span", { text: "Настроение" }), mood]),
       h("label", { class: "fld" }, [h("span", { text: "Лад" }), scale]),
       h("div", { class: "fld" }, [h("span", {}, ["Темп · ", tempoV]), tempo]),
@@ -620,12 +688,12 @@ const Music = (() => {
     ];
     const body = h("div", { class: "gc-form" }, [...extra, h("label", { class: "fld" }, [h("span", { text: "Название" }), title]), h("label", { class: "fld" }, [h("span", { text: "Исполнитель" }), artist]), ...genFields]);
     const close = modal(existing ? "Изменить запись" : "Своя аудиозапись", body, c => [h("button", { class: "btn", type: "button", text: "Закрыть", onclick: () => { if (Player.current && Player.current.id === -1) Player.pauseAll(); c(); } }), save]);
-    if (!isF) read();
+    if (!isF && !isBroken(existing)) read();
     save.addEventListener("click", async () => {
       const t = title.value.trim();
       if (t.length < 2) { toast("Название хотя бы из двух букв", "warn"); title.focus(); return; }
       save.disabled = true;
-      const payload = isF ? { title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40) } : { title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), recipe: read(), duration: durOf(base) };
+      const payload = isF || isBroken(existing) ? { title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40) } : { title: t.slice(0, 60), artist: (artist.value.trim() || fullName(ME)).slice(0, 40), recipe: read(), duration: durOf(base) };
       try {
         const { data, error } = await SB.from("tracks").update(payload).eq("id", existing.id).select().single();
         if (error) throw error;
@@ -671,31 +739,32 @@ const Music = (() => {
 
   function drawer(t, refresh) {
     const f = isFile(t);
+    const br = isBroken(t);
     const body = h("div", { class: "dr" }, [
       h("div", { class: "dr-head" }, [
-        h("div", { class: "dr-art", style: { "--c": f ? "#c2417f" : "#ffb703" } }, [h("i")]),
+        h("div", { class: "dr-art", style: { "--c": f ? "#c2417f" : br ? "#ff5470" : "#ffb703" } }, [h("i")]),
         h("div", {}, [h("div", { class: "dr-t", text: t.title }), h("div", { class: "dr-a", text: t.artist })])
       ]),
       h("table", { class: "info-tbl" }, [
-        h("tr", {}, [h("td", { text: "Источник:" }), h("td", { text: f ? "загруженный файл (" + (t.mime || "audio") + ", " + sizeOf(t.size || 0) + ")" : "партитура, собирается браузером" })]),
+        h("tr", {}, [h("td", { text: "Источник:" }), h("td", { text: br ? "файл потерян: ссылка пустая" : f ? "загруженный файл (" + (t.mime || "audio") + ", " + sizeOf(t.size || 0) + ")" : "партитура, собирается браузером" })]),
         f ? h("tr", {}, [h("td", { text: "Длительность:" }), h("td", { text: mmss(t.duration) })]) : h("tr", {}, [h("td", { text: "Настроение:" }), h("td", { text: (MOODS[t.recipe.mood] || MOODS.night).ru })]),
         f ? null : h("tr", {}, [h("td", { text: "Лад:" }), h("td", { text: SCALE_RU[t.recipe.scale] || t.recipe.scale })]),
         f ? null : h("tr", {}, [h("td", { text: "Темп:" }), h("td", { text: t.recipe.tempo + " BPM" })]),
-        f ? null : h("tr", {}, [h("td", { text: "Длительность лупа:" }), h("td", { text: mmss(durOf(t.recipe)) })]),
         h("tr", {}, [h("td", { text: "Прослушиваний:" }), h("td", { text: String(t.plays) })]),
         h("tr", {}, [h("td", { text: "Отметок:" }), h("td", { text: String(t.likes) })]),
         h("tr", {}, [h("td", { text: "Загрузил:" }), h("td", {}, [t.owner_p ? h("a", { href: "#/user/" + t.owner, text: fullName(t.owner_p) }) : "фонотека луга"])])
       ]),
       f ? h("p", { class: "small", style: { marginTop: "10px" } }, [h("a", { href: t.src, target: "_blank", rel: "noopener", text: "открыть сам файл в новой вкладке" }), h("span", { class: "muted", text: " — если там звук есть, а в плеере нет, пиши ошибку из консоли" })]) : null,
-      h("p", { class: "small muted", style: { marginTop: "10px", lineHeight: "1.6" }, text: f ? "Файл лежит в публичном бакете lug-tracks и играется обычным аудиоэлементом — без декодеров и CORS-фокусов." : "Запись не файл, а партитура: браузер собирает её вживую из зерна " + (t.recipe.seed || 0) + ", поэтому она звучит одинаково у всех и весит меньше килобайта." }),
+      br ? h("p", { class: "small", style: { marginTop: "10px", color: "var(--danger)", lineHeight: "1.6" }, text: "Запись создана без ссылки на файл (например, вставкой вручную или загрузкой до появления колонки src). Кнопка ниже дозальёт файл и пропишет ссылку, статистика сохранится." }) : null,
+      h("p", { class: "small muted", style: { marginTop: "10px", lineHeight: "1.6" }, text: f ? "Файл лежит в публичном бакете lug-tracks и играется обычным аудиоэлементом — без декодеров и CORS-фокусов." : br ? "" : "Запись не файл, а партитура: браузер собирает её вживую из зерна " + (t.recipe.seed || 0) + ", поэтому она звучит одинаково у всех и весит меньше килобайта." }),
       h("div", { class: "row", style: { marginTop: "12px" } }, [
-        h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]),
+        br ? h("button", { class: "btn pri", type: "button", onclick: () => { modalClose(); repairModal(t, refresh); } }, [Icons.el("upload"), " Починить файл"]) : h("button", { class: "btn pri", type: "button", onclick: () => Player.playTrack(t, visible()) }, [Icons.el("play"), " Слушать"]),
         h("button", { class: "btn", type: "button", text: t.liked ? "В избранном" : "В избранное", onclick: e => { toggleLike(t, () => { e.target.textContent = t.liked ? "В избранном" : "В избранное"; refresh(); }); } }),
-        t.owner === ME.id ? h("button", { class: "btn", type: "button", text: "Изменить", onclick: () => editor(t, refresh) }) : null,
-        t.owner === ME.id ? h("button", { class: "btn dgr", type: "button", text: "Удалить", onclick: () => removeTrack(t, refresh) }) : null
+        t.owner === ME.id && !br ? h("button", { class: "btn", type: "button", text: "Изменить", onclick: () => { modalClose(); editor(t, refresh); } }) : null,
+        t.owner === ME.id ? h("button", { class: "btn dgr", type: "button", text: "Удалить", onclick: () => { modalClose(); removeTrack(t, refresh); } }) : null
       ])
     ]);
-    modal("Аудиозапись", body);
+    const modalClose = modal("Аудиозапись", body);
   }
 
   function visible() {
@@ -705,7 +774,7 @@ const Music = (() => {
     if (view.filter === "mine") l = l.filter(t => t.owner === ME.id);
     if (view.filter === "liked") l = l.filter(t => Player.liked.has(t.id));
     if (view.filter === "system") l = l.filter(t => !t.owner);
-    if (view.filter === "files") l = l.filter(t => isFile(t));
+    if (view.filter === "files") l = l.filter(t => isFile(t) || isBroken(t));
     if (view.sort === "pop") l.sort((a, b) => b.plays - a.plays || b.likes - a.likes);
     else if (view.sort === "title") l.sort((a, b) => a.title.localeCompare(b.title, "ru"));
     else if (view.sort === "custom") { const o = order(); l.sort((a, b) => { const x = o.indexOf(a.id), y = o.indexOf(b.id); return (x < 0 ? 1e6 : x) - (y < 0 ? 1e6 : y); }); }
@@ -735,31 +804,35 @@ const Music = (() => {
     const refresh = () => paint();
     const paint = () => {
       const vis = visible();
+      const broken = rows.filter(isBroken).length;
       list.innerHTML = "";
+      if (broken) list.append(h("div", { class: "mu-warn" }, [Icons.el("help"), h("span", { text: "Записей без файла: " + broken + " — у них пропала ссылка на mp3. Нажми «починить файл» в строке или удали их." })]));
       if (!vis.length) list.append(h("div", { class: "empty", text: rows.length ? "Ничего не нашлось — сбрось поиск или вкладку." : "Фонотека пуста. Загрузи mp3 или собери партитуру." }));
       vis.forEach((t, i) => {
         const active = Player.current && Player.current.id === t.id;
         const playing = active && Player.isPlaying();
         const f = isFile(t);
-        const playBtn = h("button", { class: "mu-play" + (playing ? " on" : ""), type: "button", title: "Слушать" }, [Icons.el(playing ? "pause" : "play")]);
-        playBtn.addEventListener("click", () => { unlock(); if (playing) { Player.pauseAll(); Store.set("lug-playing", "0"); } else Player.playTrack(t, vis); paint(); });
+        const br = isBroken(t);
+        const playBtn = h("button", { class: "mu-play" + (playing ? " on" : "") + (br ? " bad" : ""), type: "button", title: br ? "Файл потерян" : "Слушать" }, [Icons.el(br ? "help" : playing ? "pause" : "play")]);
+        playBtn.addEventListener("click", () => { unlock(); if (br) { repairModal(t, paint); return; } if (playing) { Player.pauseAll(); Store.set("lug-playing", "0"); } else Player.playTrack(t, vis); paint(); });
         const like = h("button", { class: "mu-like" + (t.liked ? " on" : ""), type: "button" }, [Icons.el("like"), " " + t.likes]);
         like.addEventListener("click", () => toggleLike(t, paint));
         const nameBtn = h("button", { class: "mu-name", type: "button", text: t.title });
         nameBtn.addEventListener("click", () => drawer(t, paint));
-        const row = h("div", { class: "mu-row" + (active ? " active" : ""), "data-id": String(t.id) }, [
+        const row = h("div", { class: "mu-row" + (active ? " active" : "") + (br ? " broken" : ""), "data-id": String(t.id) }, [
           h("span", { class: "mu-grip", text: view.sort === "custom" ? "=" : "" }),
           playBtn,
           h("span", { class: "mu-n mono", text: String(i + 1) }),
-          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") + (f && !t.src ? " · НЕТ ФАЙЛА" : "") })]),
-          h("span", { class: "mu-tag" + (f ? " file" : ""), text: labelOf(t) }),
-          h("span", { class: "mu-dur mono", text: mmss(f ? t.duration : durOf(t.recipe)) }),
+          h("div", { class: "mu-meta" }, [nameBtn, h("div", { class: "mu-art", text: t.artist + (t.owner === ME.id ? " · твоя" : t.owner ? "" : " · фонотека") })]),
+          h("span", { class: "mu-tag " + badgeCls(t), text: labelOf(t) }),
+          h("span", { class: "mu-dur mono", text: mmss(f ? t.duration : br ? t.duration : durOf(t.recipe)) }),
           h("span", { class: "mu-plays mono", title: "прослушиваний", text: t.plays }),
           like,
-          t.owner === ME.id ? h("button", { class: "btn sm", type: "button", title: "Изменить", onclick: () => editor(t, paint) }, [Icons.el("edit")]) : null,
+          t.owner === ME.id && br ? h("button", { class: "btn sm", type: "button", title: "Починить файл", onclick: () => repairModal(t, paint) }, [Icons.el("upload"), " починить"]) : null,
+          t.owner === ME.id && !br ? h("button", { class: "btn sm", type: "button", title: "Изменить", onclick: () => editor(t, paint) }, [Icons.el("edit")]) : null,
           t.owner === ME.id ? h("button", { class: "btn dgr sm", type: "button", title: "Удалить", onclick: () => removeTrack(t, paint) }, [Icons.el("trash")]) : null
         ]);
-        if (view.sort === "custom") {
+        if (view.sort === "custom" && !br) {
           row.draggable = true;
           row.addEventListener("dragstart", () => { dragId = t.id; row.classList.add("drag"); });
           row.addEventListener("dragend", () => { dragId = null; row.classList.remove("drag"); });
@@ -787,7 +860,7 @@ const Music = (() => {
         h("button", { class: "link-btn", type: "button", text: "забыть", onclick: () => { undoBin = null; paintUndo(); } }));
     };
     [["all", "Все"], ["files", "Загруженные"], ["pop", "Популярные"], ["mine", "Мои"], ["liked", "Избранные"], ["system", "Фонотека луга"]].forEach(([k, label]) => {
-      const b = h("button", { type: "button", class: k === view.filter ? "on" : "", text: label, onclick: () => { view.filter = k; if (k === "pop") view.sort = "pop"; sort.value = view.sort; Store.setJson("lug-music-view", view); tabs.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); paint(); } });
+      const b = h("button", { type: "button", class: k === view.filter ? "on" : "", text: label, onclick: () => { view.filter = k; if (k === "pop") view.sort = "pop"; sort.value = view.sort; Store.setJson("lug-music-view", view); tabs.querySelectorAll("button"). forEach(x => x.classList.remove("on")); b.classList.add("on"); paint(); } });
       tabs.append(b);
     });
     let timer = 0;
@@ -797,7 +870,7 @@ const Music = (() => {
     addFile.addEventListener("click", () => uploadModal(paint));
     reloadBtn.addEventListener("click", async () => { try { rows = await fetchRows(); paint(); toast("Список обновлён", "ok"); } catch (e) { fail(e); } });
     try { rows = await fetchRows(); } catch (e) { list.innerHTML = ""; list.append(h("div", { class: "empty", text: dbErr(e) })); return; }
-    Player.setQueue(visible(), Player.current ? Player.current.id : (visible()[0] || {}).id);
+    Player.setQueue(visible().filter(t => !isBroken(t)), Player.current ? Player.current.id : (visible()[0] || {}).id);
     paint();
     paintBig(null, null);
     if (Player.isPlaying()) Player.startViz();
@@ -820,13 +893,13 @@ const Music = (() => {
       if (!last) return;
       const { data } = await SB.from("tracks").select("*").eq("id", last).maybeSingle();
       if (!data) return;
-      Player.current = { ...data, recipe: data.recipe || {} };
+      Player.current = { ...data, recipe: data.recipe || {}, src: typeof data.src === "string" ? data.src : "" };
       Player.queue = [Player.current];
       Player.index = 0;
       Player.voice = null;
       Player.show();
       Player.paint();
-      if (Store.get("lug-playing", "0") === "1") {
+      if (Store.get("lug-playing", "0") === "1" && !isBroken(Player.current)) {
         const go = () => { unlock(); Player.resumeCurrent(); window.removeEventListener("pointerdown", go); window.removeEventListener("keydown", go); };
         window.addEventListener("pointerdown", go, { once: true });
         window.addEventListener("keydown", go, { once: true });

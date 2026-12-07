@@ -832,3 +832,18 @@ body.night .up-log{background:#101828;border-color:#26334a}
 .mu-diag-line.bad i{color:var(--danger)}
 .mu-local{color:var(--warn);font-size:10px}
 .mu-diag-line.bad i{color:var(--warn)}
+.pl-badge.url{background:rgba(255,183,3,.2);color:#ffd166;border:1px solid rgba(255,183,3,.5)}
+.pl-badge.arc{background:rgba(63,216,255,.18);color:#8fe3ff;border:1px solid rgba(63,216,255,.5)}
+.pl-badge.bad{background:rgba(255,84,112,.16);color:#ff8a99;border:1px solid rgba(255,84,112,.45)}
+.mu-tag.url{background:rgba(255,183,3,.14);color:#b8860b;border:1px solid rgba(255,183,3,.4)}
+body.night .mu-tag.url{color:#ffd166}
+.mu-tag.arc{background:rgba(63,216,255,.14);color:#1c7fa8;border:1px solid rgba(63,216,255,.4)}
+body.night .mu-tag.arc{color:#8fe3ff}
+.mu-tag.bad{background:rgba(255,84,112,.14);color:var(--danger);border:1px solid rgba(255,84,112,.4)}
+.arc-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;margin-top:10px}
+.arc-row{display:flex;gap:8px;align-items:center;padding:8px 9px;border:1px solid var(--line);border-radius:4px;background:var(--card)}
+.arc-row:hover{border-color:var(--vk-l)}
+.arc-t{font-weight:bold;font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arc-list::-webkit-scrollbar{width:9px}
+.arc-list::-webkit-scrollbar-track{background:var(--vk-h)}
+.arc-list::-webkit-scrollbar-thumb{background:linear-gradient(var(--vk-l),var(--vk));border-radius:9px;border:2px solid var(--vk-h)}

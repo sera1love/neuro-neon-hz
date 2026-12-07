@@ -872,3 +872,7 @@ body.night .plq-head{color:#cfe0f2}
 .plq-list::-webkit-scrollbar-track{background:var(--vk-h)}
 .plq-list::-webkit-scrollbar-thumb{background:linear-gradient(var(--vk-l),var(--vk));border-radius:9px;border:2px solid var(--vk-h)}
 @media (max-width:620px){.plq-a{display:none}.pl-queue,.pl-sett{right:6px;left:6px;width:auto}}
+.pl-vol{width:96px;accent-color:var(--amber)}
+.pl-art.buf i{animation:blink .8s infinite}
+.pl-seek{cursor:pointer}
+.pl-time{min-width:34px;text-align:center}

@@ -73,34 +73,37 @@ const Games = (() => {
   }
 
   async function discover(force) {
-    const cache = Store.json(CKEY, null);
-    if (!force && cache && Array.isArray(cache.list) && Date.now() - int(cache.at, 0) < 120000) return cache.list;
-    const meta = new Map();
-    try {
-      const r = await fetch("games/manifest.json", { cache: "no-store" });
-      if (r.ok) {
-        const j = await r.json();
-        const arr = Array.isArray(j) ? j : (j && Array.isArray(j.games) ? j.games : []);
-        arr.forEach(g => { if (g && g.file) meta.set(String(g.file).toLowerCase(), g); });
-      }
-    } catch (e) {}
-    const found = new Map();
-    const add = (file, extra) => {
-      const f = String(file || "").trim();
-      if (!/\.swf$/i.test(f)) return;
-      const key = f.toLowerCase();
-      const m = meta.get(key) || {};
-      const def = {
-        file: f,
-        title: m.title || pretty(f),
-        desc: m.desc || "",
-        width: int(m.width, 0),
-        height: int(m.height, 0),
-        src: m.src || "games/" + encodeURI(f),
-        alt: (extra && extra.alt) || ""
-      };
-      found.set(key, def);
+  const cache = Store.json(CKEY, null);
+  if (!force && cache && Array.isArray(cache.list) && Date.now() - int(cache.at, 0) < 120000) return cache.list;
+  const meta = new Map();
+  const custom = Store.json("lug-swf-custom", {});
+  try {
+    const r = await fetch("games/manifest.json", { cache: "no-store" });
+    if (r.ok) {
+      const j = await r.json();
+      const arr = Array.isArray(j) ? j : (j && Array.isArray(j.games) ? j.games : []);
+      arr.forEach(g => { if (g && g.file) meta.set(String(g.file).toLowerCase(), g); });
+    }
+  } catch (e) {}
+  const found = new Map();
+  const add = (file, extra) => {
+    const f = String(file || "").trim();
+    if (!/\.swf$/i.test(f)) return;
+    const key = f.toLowerCase();
+    const m = meta.get(key) || {};
+    const c = custom[key] || {};
+    const def = {
+      file: f,
+      title: c.title || m.title || pretty(f),
+      desc: c.desc || m.desc || "",
+      cover: c.cover || m.cover || "",
+      width: int(m.width, 0),
+      height: int(m.height, 0),
+      src: m.src || "games/" + encodeURI(f),
+      alt: (extra && extra.alt) || ""
     };
+    found.set(key, def);
+  };
     const repo = ghRepo();
     if (repo) {
       try {

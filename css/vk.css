@@ -847,3 +847,28 @@ body.night .mu-tag.arc{color:#8fe3ff}
 .arc-list::-webkit-scrollbar{width:9px}
 .arc-list::-webkit-scrollbar-track{background:var(--vk-h)}
 .arc-list::-webkit-scrollbar-thumb{background:linear-gradient(var(--vk-l),var(--vk));border-radius:9px;border:2px solid var(--vk-h)}
+body.playerbar{padding-bottom:66px}
+.player{position:fixed}
+.pl-queue,.pl-sett{position:absolute;bottom:calc(100% + 8px);right:10px;width:min(380px,92vw);background:var(--card);border:1px solid var(--line);border-radius:4px;box-shadow:0 -10px 34px rgba(8,16,30,.4);z-index:6;color:var(--ink)}
+.pl-queue{max-height:330px;display:flex;flex-direction:column;overflow:hidden}
+.plq-head{display:flex;justify-content:space-between;align-items:center;padding:7px 11px;background:var(--vk-h);border-bottom:1px solid var(--line);font-weight:bold;font-size:11px;color:#3b6289}
+body.night .plq-head{color:#cfe0f2}
+.plq-list{list-style:none;overflow-y:auto;margin:0;padding:4px 0}
+.plq-list li{display:flex;gap:7px;align-items:center;padding:5px 11px;cursor:grab}
+.plq-list li:hover{background:var(--vk-h)}
+.plq-list li.on{background:var(--vk-x);font-weight:bold}
+.plq-list li.empty{cursor:default;color:var(--mut)}
+.plq-n{width:18px;text-align:right;color:var(--mut);font-size:10px;flex:none}
+.plq-t{flex:1;min-width:0;text-align:left;color:var(--link);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0}
+.plq-t:hover{text-decoration:underline}
+.plq-a{width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font-size:10px;flex:none}
+.plq-x{color:var(--mut);font-size:14px;padding:0 4px;flex:none}
+.plq-x:hover{color:var(--danger)}
+.pl-sett{padding:11px 12px}
+.pls-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;font-size:11.5px;color:var(--mut)}
+.pls-row select{width:120px}
+.pls-row input[type=range]{width:140px;accent-color:var(--amber)}
+.plq-list::-webkit-scrollbar{width:9px}
+.plq-list::-webkit-scrollbar-track{background:var(--vk-h)}
+.plq-list::-webkit-scrollbar-thumb{background:linear-gradient(var(--vk-l),var(--vk));border-radius:9px;border:2px solid var(--vk-h)}
+@media (max-width:620px){.plq-a{display:none}.pl-queue,.pl-sett{right:6px;left:6px;width:auto}}
